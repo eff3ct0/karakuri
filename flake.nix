@@ -1,0 +1,72 @@
+{
+  description = "karakuri: the agent layer on top of herdr, spreading tickets into herdr tabs and sharing a machine's capacity";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # Only for the tests: herdr-core, which nixos-26.05 lacks.
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Only for the module checks; consumers bring their own home-manager.
+    home-manager = {
+      url = "github:nix-community/home-manager/release-26.05";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      nixpkgs-unstable,
+      home-manager,
+    }:
+    let
+      # herdr-core, and so the machines karakuri serves, are Linux only.
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      packages = forAllSystems (pkgs: rec {
+        karakuri = pkgs.callPackage ./nix/package.nix { };
+        default = karakuri;
+      });
+
+      # The command and its aliases on an account's PATH.
+      homeManagerModules.default = import ./nix/home-manager.nix self;
+
+      # The machine-wide resource bounds for agents: the user managers' app.slice and the nix-daemon.
+      nixosModules.default = ./nix/nixos.nix;
+
+      checks = forAllSystems (
+        pkgs:
+        let
+          inherit (pkgs.stdenv.hostPlatform) system;
+        in
+        import ./nix/checks.nix {
+          inherit pkgs nixpkgs home-manager;
+          inherit (nixpkgs-unstable.legacyPackages.${system}) herdr-core;
+          package = self.packages.${system}.karakuri;
+          nixosModule = self.nixosModules.default;
+          homeModule = self.homeManagerModules.default;
+          src = ./.;
+        }
+      );
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            bats
+            jq
+            shellcheck
+            util-linux
+            nixfmt
+            nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.herdr-core
+          ];
+        };
+      });
+
+      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
+    };
+}

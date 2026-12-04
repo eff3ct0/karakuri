@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# karakuri: the command of the agent layer on top of herdr. Each subcommand is a script of libexec/; the Nix package
+# points KARAKURI_LIBEXEC at its built copies, and a checkout runs the ones beside this file.
+#
+# The aliases herdr-fanout and agent-slot are `karakuri fanout` and `karakuri slot` with KARAKURI_PROG set to their
+# own name, which the subcommand prints in its messages, so that they print what they printed before karakuri.
+set -euo pipefail
+
+self=$(readlink -f "${BASH_SOURCE[0]}")
+libexec=${KARAKURI_LIBEXEC:-${self%/*}/libexec}
+unset KARAKURI_LIBEXEC
+
+usage() {
+	cat <<'EOF'
+Usage: karakuri <command> [arguments]
+
+Commands:
+  fanout    one herdr tab per ticket on a map's frontier, each with an agent on its ticket
+  slot      the shared semaphore agents take before a heavy job
+
+`karakuri <command> --help` explains each one. herdr-fanout and agent-slot are aliases of
+`karakuri fanout` and `karakuri slot`.
+EOF
+}
+
+case ${1:-} in
+fanout | slot)
+	command=$1
+	shift
+	export KARAKURI_PROG=${KARAKURI_PROG:-karakuri $command}
+	exec "$libexec/$command.sh" "$@"
+	;;
+-h | --help)
+	usage
+	;;
+"")
+	usage >&2
+	exit 2
+	;;
+*)
+	echo "karakuri: unknown command $1 (see --help)" >&2
+	exit 2
+	;;
+esac

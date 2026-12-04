@@ -1,0 +1,70 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC2154 # karakuri, herdr_fanout, agent_slot and root come from helpers.bash
+# The command line: karakuri's subcommands, and the aliases herdr-fanout and agent-slot under their own names.
+
+setup() {
+	load helpers
+	export AGENT_SLOT_DIR=$BATS_TEST_TMPDIR/slots
+}
+
+@test "karakuri --help names both commands and the aliases" {
+	run "${karakuri[@]}" --help
+	[ "$status" -eq 0 ]
+	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
+	[[ $output == *"  fanout    "* && $output == *"  slot      "* ]]
+	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
+}
+
+@test "karakuri without a command shows the usage and fails" {
+	run "${karakuri[@]}"
+	[ "$status" -eq 2 ]
+	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
+}
+
+@test "an unknown command fails" {
+	run "${karakuri[@]}" bogus
+	[ "$status" -eq 2 ]
+	[ "$output" = "karakuri: unknown command bogus (see --help)" ]
+}
+
+@test "karakuri fanout and herdr-fanout: the same help under each name" {
+	run "${karakuri[@]}" fanout --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri fanout [options] <map>" ]
+	own=$(tail -n +2 <<<"$output")
+	run "${herdr_fanout[@]}" --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: herdr-fanout [options] <map>" ]
+	help=$(tail -n +2 <<<"$output")
+	[ "$help" = "$own" ]
+}
+
+@test "karakuri fanout and herdr-fanout: errors under each name" {
+	run "${karakuri[@]}" fanout --bogus acme/widgets#1
+	[ "$status" -eq 1 ]
+	[ "$output" = "karakuri fanout: unknown option --bogus (see --help)" ]
+	run "${herdr_fanout[@]}" --bogus acme/widgets#1
+	[ "$status" -eq 1 ]
+	[ "$output" = "herdr-fanout: unknown option --bogus (see --help)" ]
+}
+
+@test "karakuri slot and agent-slot: the usage under each name" {
+	run "${karakuri[@]}" slot
+	[ "$status" -eq 2 ]
+	[ "${lines[0]}" = "karakuri slot: shared semaphore for the heavy jobs of the coding agents on this machine." ]
+	[ "${lines[1]}" = "  karakuri slot run [-l <label>] -- <cmd> [args...]   wait for a free slot, run cmd holding it, return its exit code" ]
+	run "${agent_slot[@]}"
+	[ "$status" -eq 2 ]
+	[ "${lines[0]}" = "agent-slot: shared semaphore for the heavy jobs of the coding agents on this machine." ]
+	[ "${lines[1]}" = "  agent-slot run [-l <label>] -- <cmd> [args...]   wait for a free slot, run cmd holding it, return its exit code" ]
+}
+
+@test "the jobs a slot runs inherit neither the name nor the scripts' folder" {
+	for cmd in "karakuri" "agent_slot"; do
+		if [ "$cmd" = karakuri ]; then c=("${karakuri[@]}" slot); else c=("${agent_slot[@]}"); fi
+		# shellcheck disable=SC2016 # expanded by the job's shell
+		run "${c[@]}" run -- sh -c 'echo "${KARAKURI_PROG-unset} ${KARAKURI_LIBEXEC-unset}"'
+		[ "$status" -eq 0 ]
+		[ "$output" = "unset unset" ]
+	done
+}
