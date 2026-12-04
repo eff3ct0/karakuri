@@ -1,0 +1,13 @@
+inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling
+  assay:
+    url: github:eff3ct0/assay
+    flake: false
+  git-hooks:
+    url: github:cachix/git-hooks.nix
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+imports:
+  - assay/devenv

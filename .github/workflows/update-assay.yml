@@ -1,0 +1,95 @@
+name: update-assay
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: update-assay
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: automation/update-assay
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v31
+      - run: nix profile add nixpkgs#devenv
+      - id: target
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          protected=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .protected)
+          if [[ $protected == true ]]; then
+            pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+            people=
+            if [[ -n $pr ]]; then
+              people=$(git log --format=%ae "origin/main..origin/$BRANCH" | grep -vxF "$(git config user.email)" || true)
+            fi
+            if [[ -n $people ]]; then
+              # People committed to the open pull request: update it on top of their commits.
+              git checkout -B "$BRANCH" "origin/$BRANCH"
+              # A conflict with main stops the run before anything is published.
+              git merge --no-edit origin/main
+            else
+              # Only this job wrote the branch, or its pull request was merged or closed:
+              # rebuild it from main, replacing it only if nobody moved it since it was read.
+              lease=$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)
+              echo "lease=$lease" >> "$GITHUB_OUTPUT"
+            fi
+            echo "pr=$pr" >> "$GITHUB_OUTPUT"
+            echo "people=${people:+true}" >> "$GITHUB_OUTPUT"
+          elif [[ $protected != false ]]; then
+            exit 1
+          fi
+          echo "protected=$protected" >> "$GITHUB_OUTPUT"
+      - run: devenv update assay
+      - run: devenv shell -- assay preset
+      - id: stage
+        run: |
+          git add -A
+          if ! git diff --cached --quiet; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.stage.outputs.changed != 'true' && steps.target.outputs.pr != '' && steps.target.outputs.people != 'true'
+        env:
+          PR: ${{ steps.target.outputs.pr }}
+        # main already holds what this job's own pull request proposed.
+        run: gh pr close "$PR" --comment 'main already has this assay update.'
+      - if: steps.stage.outputs.changed == 'true'
+        run: devenv test
+      - if: steps.stage.outputs.changed == 'true'
+        env:
+          PROTECTED: ${{ steps.target.outputs.protected }}
+          PR: ${{ steps.target.outputs.pr }}
+          PEOPLE: ${{ steps.target.outputs.people }}
+          LEASE: ${{ steps.target.outputs.lease }}
+        run: |
+          # Commit exactly what was staged before testing.
+          git diff --exit-code
+          if ! git diff --cached --quiet -- devenv.lock; then
+            git commit --only -m 'devenv.lock: update' -- devenv.lock
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m 'chore: update assay presets'
+          fi
+          if [[ $PROTECTED == false ]]; then
+            git push origin HEAD:main
+          elif [[ -n $PEOPLE ]]; then
+            # Fast-forward only: a concurrent push to the pull request must not be replaced.
+            git push origin "HEAD:refs/heads/$BRANCH"
+          else
+            git push --force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"
+            if [[ -z $PR ]]; then
+              gh pr create --base main --head "$BRANCH" --title 'Update assay' --body 'Update the assay lock and presets tested by devenv.'
+            fi
+          fi
