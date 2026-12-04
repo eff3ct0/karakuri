@@ -4,7 +4,7 @@
   nixpkgs,
   home-manager,
   herdr-core,
-  package,
+  packages,
   nixosModule,
   homeModule,
   src,
@@ -12,19 +12,36 @@
 let
   inherit (pkgs) lib;
 
-  # A home with karakuri on: its home-path holds the command and the aliases.
-  hm = home-manager.lib.homeManagerConfiguration {
-    inherit pkgs;
-    modules = [
-      homeModule
-      {
-        home = {
-          username = "alice";
-          homeDirectory = "/home/alice";
-          stateVersion = "26.05";
-        };
-        programs.karakuri.enable = true;
-      }
+  # A home with karakuri on: its home-path holds the command and the aliases chosen, every one by default.
+  homeWith =
+    karakuri:
+    (home-manager.lib.homeManagerConfiguration {
+      inherit pkgs;
+      modules = [
+        homeModule
+        {
+          home = {
+            username = "alice";
+            homeDirectory = "/home/alice";
+            stateVersion = "26.05";
+          };
+          programs.karakuri = {
+            enable = true;
+          }
+          // karakuri;
+        }
+      ];
+    }).activationPackage;
+  hm = homeWith { };
+  hmOneAlias = homeWith { aliases = [ "agent-slot" ]; };
+
+  # The command and every alias in one bin/, as the tests run them.
+  bin = pkgs.symlinkJoin {
+    name = "karakuri-with-aliases";
+    paths = [
+      packages.karakuri
+      packages.herdr-fanout
+      packages.agent-slot
     ];
   };
 
@@ -117,7 +134,7 @@ in
           util-linux
           herdr-core
         ];
-        KARAKURI_BIN = "${package}/bin";
+        KARAKURI_BIN = "${bin}/bin";
       }
       ''
         cp -r ${src} src
@@ -140,11 +157,19 @@ in
       ''
         [ "$written" = "$expected" ]
         [ "$bare" = "$without" ]
-        bin=${hm.activationPackage}/home-path/bin
+        bin=${hm}/home-path/bin
         for name in karakuri herdr-fanout agent-slot; do
           [ -x "$bin/$name" ]
         done
-        { $bin/karakuri --help; } | grep -q '^Usage: karakuri <command>'
+        $bin/karakuri --help >karakuri.txt
+        grep -q '^Usage: karakuri <command>' karakuri.txt
+        $bin/herdr-fanout --help >herdr-fanout.txt
+        grep -q '^Usage: herdr-fanout ' herdr-fanout.txt
+        one=${hmOneAlias}/home-path/bin
+        [ -x "$one/karakuri" ] && [ -x "$one/agent-slot" ] && [ ! -e "$one/herdr-fanout" ]
+        # The flake's alias packages hold their command alone.
+        [ "$(ls ${packages.herdr-fanout}/bin)" = herdr-fanout ]
+        [ "$(ls ${packages.agent-slot}/bin)" = agent-slot ]
         touch $out
       '';
 }

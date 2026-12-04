@@ -28,12 +28,22 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      packages = forAllSystems (pkgs: rec {
-        karakuri = pkgs.callPackage ./nix/package.nix { };
-        default = karakuri;
-      });
+      # karakuri, and each alias (nix/aliases.nix) as a package of its own.
+      packages = forAllSystems (
+        pkgs:
+        let
+          karakuri = pkgs.callPackage ./nix/package.nix { };
+        in
+        {
+          inherit karakuri;
+          default = karakuri;
+        }
+        // builtins.mapAttrs (
+          name: command: pkgs.callPackage ./nix/alias.nix { inherit karakuri name command; }
+        ) (import ./nix/aliases.nix)
+      );
 
-      # The command and its aliases on an account's PATH.
+      # The command and the aliases chosen on an account's PATH.
       homeManagerModules.default = import ./nix/home-manager.nix self;
 
       # The machine-wide resource bounds for agents: the user managers' app.slice and the nix-daemon.
@@ -47,7 +57,7 @@
         import ./nix/checks.nix {
           inherit pkgs nixpkgs home-manager;
           inherit (nixpkgs-unstable.legacyPackages.${system}) herdr-core;
-          package = self.packages.${system}.karakuri;
+          packages = self.packages.${system};
           nixosModule = self.nixosModules.default;
           homeModule = self.homeManagerModules.default;
           src = ./.;

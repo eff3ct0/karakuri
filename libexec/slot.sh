@@ -26,7 +26,7 @@ $prog: shared semaphore for the heavy jobs of the coding agents on this machine.
   $prog status                                 show capacity and who holds each slot
 
 Capacity lives in ~/.local/state/agent-slots/capacity (one integer, default 4); AGENT_SLOT_DIR moves the folder.
-Reentrant: \`$prog run\` inside a job that already holds a slot runs directly (no deadlock).
+Reentrant: an \`$prog run\` inside a job that already holds a slot runs directly (no deadlock).
 USAGE
 	exit 2
 }

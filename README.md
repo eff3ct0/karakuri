@@ -59,7 +59,7 @@ The NixOS configuration:
     };
   };
 
-  # The account the agents run as.
+  # The account the agents run as: `karakuri`, and by default both aliases.
   home-manager.users.<account> = {
     imports = [ inputs.karakuri.homeManagerModules.default ];
     programs.karakuri.enable = true;
@@ -67,13 +67,20 @@ The NixOS configuration:
 }
 ```
 
+An alias can go elsewhere instead, such as on every account's PATH:
+
+```nix
+home-manager.users.<account>.programs.karakuri.aliases = [ "agent-slot" ];
+environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout ];
+```
+
 `karakuri fanout` also needs `herdr-core`, `gh` (logged in) and `grove` on the account's PATH; karakuri brings none of
 them.
 
 ## The old names
 
-`herdr-fanout` and `agent-slot` are aliases of `karakuri fanout` and `karakuri slot`, and print their own names, so
-running agents, the briefs they hand on and the instructions that name them keep working. They stay until the agents'
+`herdr-fanout` and `agent-slot` are aliases of `karakuri fanout` and `karakuri slot`, packages of their own that print
+their own names, so running agents, the briefs they hand on and the instructions that name them keep working. They stay until the agents'
 instructions and role templates, which move here next, name `karakuri fanout` and `karakuri slot`, and for two weeks
 after that change is applied, so that briefs written before it have finished. Their removal is a pull request of its
 own. Until then, `karakuri fanout`'s default prompt keeps telling agents to take a slot with `agent-slot run`.

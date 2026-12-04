@@ -1,5 +1,5 @@
-# karakuri: bin/karakuri, with its subcommands' scripts from libexec/, and the aliases herdr-fanout and agent-slot,
-# which run `karakuri fanout` and `karakuri slot` under their own names (see karakuri.sh).
+# karakuri: bin/karakuri, with its subcommands' scripts from libexec/. The aliases herdr-fanout and agent-slot are
+# packages of their own (alias.nix), so that each can go where its command went before karakuri.
 {
   lib,
   linkFarm,
@@ -52,7 +52,4 @@ runCommand "karakuri"
   }
   ''
     makeWrapper ${lib.getExe karakuri} $out/bin/karakuri --set KARAKURI_LIBEXEC ${libexec}
-    # The names agents used before karakuri; see README.md for how long they stay.
-    makeWrapper $out/bin/karakuri $out/bin/herdr-fanout --set KARAKURI_PROG herdr-fanout --add-flags fanout
-    makeWrapper $out/bin/karakuri $out/bin/agent-slot --set KARAKURI_PROG agent-slot --add-flags slot
   ''
