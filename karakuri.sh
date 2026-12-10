@@ -15,7 +15,7 @@ usage() {
 Usage: karakuri <command> [arguments]
 
 Commands:
-  fanout       one herdr tab per ticket on a map's frontier, each with an agent on its ticket
+  fanout       spreads an effort's prepared work: one herdr tab per ticket, each running its role
   slot         the shared semaphore agents take before a heavy job
   trust-clone  start an agent past its trust dialog, on a pinned session
 

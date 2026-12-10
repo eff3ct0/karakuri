@@ -30,11 +30,11 @@ setup() {
 @test "karakuri fanout and herdr-fanout: the same help under each name" {
 	run "${karakuri[@]}" fanout --help
 	[ "$status" -eq 0 ]
-	[ "${lines[0]}" = "Usage: karakuri fanout [options] <map>" ]
+	[ "${lines[0]}" = "Usage: karakuri fanout [options] [<effort>]" ]
 	own=$(tail -n +2 <<<"$output")
 	run "${herdr_fanout[@]}" --help
 	[ "$status" -eq 0 ]
-	[ "${lines[0]}" = "Usage: herdr-fanout [options] <map>" ]
+	[ "${lines[0]}" = "Usage: herdr-fanout [options] [<effort>]" ]
 	help=$(tail -n +2 <<<"$output")
 	[ "$help" = "$own" ]
 }

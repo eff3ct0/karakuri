@@ -23,6 +23,7 @@ let
       gh
       jq
       herdr-core
+      util-linux # flock
     ];
     text = builtins.readFile ../libexec/fanout.sh;
   };
@@ -62,7 +63,7 @@ runCommand "karakuri"
     nativeBuildInputs = [ makeWrapper ];
     passthru = { inherit fanout slot trust-clone; };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs, a shared slot semaphore, and starting agents past their trust dialog";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };

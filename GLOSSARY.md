@@ -9,6 +9,25 @@ A GitHub issue whose sub-issues are the tickets of one effort; any parent issue 
 A map's open sub-issues with no open blocker (GitHub's native blocking) and no assignee, in the map's order: what
 `karakuri fanout` opens tabs for.
 
+**Effort**:
+One body of prepared work: a map and its tickets. Its **prepared work** is its frontier.
+
+**Role**:
+What a ticket's agent is there for, and the herdr-core template that starts it: `hitl` works a grilling or prototype
+ticket with the person in its tab; `researcher` a research ticket, and `implementer` a task ticket or a
+`ready-for-agent` issue, both unattended. The ticket's label picks it (the role table); a ticket with none gets no tab.
+
+**Spreading**:
+Running `karakuri fanout <effort>`: one tab per frontier ticket that has a role, in the effort's own space.
+
+**Refill**:
+`karakuri fanout` with no arguments, run from one of an effort's tabs once its ticket is done: it spreads what the
+effort's frontier holds by then, with the words the first spread was given.
+
+**Sweep**:
+What every run of `karakuri fanout` does first: the tabs of closed tickets whose agent has been idle or done for an
+hour end and leave the `herdr-app` document.
+
 **Claim**:
 Assigning a ticket to oneself before its agent starts, so that a second run, by anyone, skips it. A ticket whose agent
 did not start is unclaimed again.

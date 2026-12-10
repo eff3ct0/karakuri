@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# Script test of `karakuri fanout` (libexec/fanout.sh) against a real herdr-core started in scratch folders (its own HC_SESSION, HOME and
-# XDG paths), with fake gh, grove and agent. Never touches a live core: the scratch core's socket is checked to be
-# under the scratch folder before anything runs.
+# Script test of `karakuri fanout` (libexec/fanout.sh) against a real herdr-core started in scratch folders (its own
+# HC_SESSION, HOME and XDG paths), with fake gh, grove, role templates and agents. Never touches a live core: the
+# scratch core's socket is checked to be under the scratch folder before anything runs.
 #   test.sh <fanout.sh> <herdr-core>
-# shellcheck disable=SC2312,SC2310 # each check compares the output of what it runs: a command that fails fails the check
+# shellcheck disable=SC2312,SC2310,SC2016 # each check compares the output of what it runs: a command that fails fails the
+# check; backticks in single quotes are text for the agents
 set -euo pipefail
 fanout=$1
 core=$2
 
 T=$(mktemp -d)
 chmod 700 "$T"
-mkdir -p "$T"/{run,config,state,data,home,bin,work,fix}
+mkdir -p "$T"/{run,config/herdr-core/templates,state,data,home,bin,work,fix}
 chmod 700 "$T/run"
+# HC_READY_MS: how long the scratch core waits for a template's agent to be ready (60 s otherwise), so that a stuck
+# agent fails fast.
 E=(env -i HOME="$T/home" PATH="$T/bin:$PATH" SHELL="$(command -v bash)" TERM=dumb
 XDG_RUNTIME_DIR="$T/run" XDG_CONFIG_HOME="$T/config" XDG_STATE_HOME="$T/state" XDG_DATA_HOME="$T/data"
-HC_SESSION=fanouttest FANOUT_TEST="$T" REAL_CORE="$core")
+HC_SESSION=fanouttest HC_READY_MS=3000 FANOUT_TEST="$T" REAL_CORE="$core")
 # kcov, when it measures this test's coverage, follows the scripts bash runs through BASH_ENV, BASH_XTRACEFD and its
 # KCOV_ variables.
 for v in BASH_ENV BASH_XTRACEFD $(compgen -e | grep '^KCOV_' || true); do
@@ -40,13 +43,14 @@ check() {
 }
 
 # herdr-core as the script finds it: the real one, except that the test can make `run` fail, list the terminals it
-# is given (the scratch core runs no Claude Code), or write the document first the way the app does when it adopts
-# terminals it does not know: their space and tabs, unnamed.
+# is given (the scratch core runs no Claude Code), age a terminal's status by two hours, make the document write fail,
+# or write the document first the way the app does when it adopts terminals it does not know: their space and tabs,
+# unnamed.
 cat >"$T/bin/herdr-core" <<'EOF'
 #!/usr/bin/env bash
 # Untraced: kcov's trace of a multi-line command, when it measures coverage, would reach what the script reads.
 set +x
-if [[ $1 == ls && -e $FANOUT_TEST/ls.json ]]; then
+if [[ $# == 2 && $1 == ls && $2 == --json && -e $FANOUT_TEST/ls.json ]]; then
   cat "$FANOUT_TEST/ls.json"
   exit
 fi
@@ -54,9 +58,17 @@ if [[ $1 == run && -e $FANOUT_TEST/fail-run ]]; then
   echo '{"error":{"kind":"spawn_failed"}}' >&2
   exit 1
 fi
-if [[ $1 == connect && -e $FANOUT_TEST/race ]]; then
+if [[ $1 == get && -e $FANOUT_TEST/old-$2 ]]; then
+  "$REAL_CORE" "$@" | jq -c '.status_ms -= 7200000'
+  exit "${PIPESTATUS[0]}"
+fi
+if [[ $1 == connect && ( -e $FANOUT_TEST/race || -e $FANOUT_TEST/doc-fail ) ]]; then
   req=$(cat)
   if jq -e '.method == "doc.set"' <<<"$req" >/dev/null; then
+    if [[ -e $FANOUT_TEST/doc-fail ]]; then
+      echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"disk full","data":{"kind":"io_error"}}}'
+      exit
+    fi
     rm "$FANOUT_TEST/race"
     cur=$(echo '{"jsonrpc":"2.0","id":1,"method":"doc.get","params":{"name":"herdr-app"}}' |
       "$REAL_CORE" connect | jq -c 'select(.id == 1) | .result')
@@ -72,47 +84,62 @@ fi
 exec "$REAL_CORE" "$@"
 EOF
 
-# gh: the map acme/widgets#1 and its children, kept in files; claims are written back.
-cat >"$T/fix/map.json" <<'EOF'
-{"number": 1, "html_url": "https://github.com/acme/widgets/issues/1", "labels": [{"name": "wayfinder:map"}]}
-EOF
-cat >"$T/fix/subs.json" <<'EOF'
-[
-  {"number": 2, "html_url": "https://github.com/acme/widgets/issues/2", "state": "open", "assignees": [], "issue_dependencies_summary": {"blocked_by": 0}},
-  {"number": 3, "html_url": "https://github.com/acme/widgets/issues/3", "state": "closed", "assignees": [], "issue_dependencies_summary": {"blocked_by": 0}},
-  {"number": 4, "html_url": "https://github.com/acme/widgets/issues/4", "state": "open", "assignees": [], "issue_dependencies_summary": {"blocked_by": 1}},
-  {"number": 5, "html_url": "https://github.com/acme/widgets/issues/5", "state": "open", "assignees": [{"login": "x"}], "issue_dependencies_summary": {"blocked_by": 0}},
-  {"number": 6, "html_url": "https://github.com/acme/widgets/issues/6", "state": "open", "assignees": [], "issue_dependencies_summary": {"blocked_by": 0}}
-]
-EOF
+# gh: every issue in one file, each sub-issue naming its parent; claims are written back. The wayfinder map
+# acme/widgets#1, the plain parent acme/widgets#10 and acme/widgets#20.
+w=https://github.com/acme/widgets/issues
+jq -n --arg w "$w" '
+  def issue($n; $title; $labels): {number: $n, html_url: "\($w)/\($n)", title: $title, state: "open", assignees: [],
+    labels: [$labels[] | {name: .}], issue_dependencies_summary: {blocked_by: 0}, parent: "\($w)/1"};
+  [(issue(1; "Map"; ["wayfinder:map"]) | del(.parent)),
+   issue(2; "Spread prepared work by role"; ["wayfinder:task"]),
+   (issue(3; "Done already"; ["wayfinder:task"]) | .state = "closed"),
+   (issue(4; "Blocked"; ["wayfinder:task"]) | .issue_dependencies_summary.blocked_by = 1),
+   (issue(5; "Taken"; ["wayfinder:task"]) | .assignees = [{login: "x"}]),
+   issue(6; "Names"; ["wayfinder:grilling"]),
+   issue(7; "A-very-long-single-word-title-that-fits-nowhere"; ["wayfinder:research"]),
+   issue(8; "Untyped"; ["needs-triage"]),
+   (issue(10; "Plan"; []) | del(.parent)),
+   (issue(11; "Fix it"; ["ready-for-agent"]) | .parent = "\($w)/10"),
+   (issue(12; "Ask"; ["needs-info"]) | .parent = "\($w)/10"),
+   (issue(20; "Gone"; []) | del(.parent)),
+   (issue(21; "Lone"; ["ready-for-agent"]) | .parent = "\($w)/20")]' >"$T/fix/issues.json"
 cat >"$T/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # Untraced: kcov's trace of a multi-line command, when it measures coverage, would reach what the script reads.
 set +x
-F=$FANOUT_TEST/fix
+F=$FANOUT_TEST/fix/issues.json
 echo "gh $*" >>"$FANOUT_TEST/gh.log"
-case "$1 $2" in
-  "api repos/acme/widgets/issues/1") cat "$F/map.json" ;;
-  "api repos/acme/widgets/issues/1/sub_issues")
-    if [[ -e $FANOUT_TEST/gh-fail ]]; then
-      echo "gh: HTTP 502: Bad Gateway" >&2
-      exit 1
-    fi
-    [[ $3 == --paginate && $4 == --jq ]] && jq -r "$5" "$F/subs.json"
-    ;;
-  "issue edit")
-    [[ $4 == -R ]] || exit 1
-    case $6 in
-      --add-assignee) a='[{"login": "me"}]' ;;
-      --remove-assignee) a='[]' ;;
-      *) exit 1 ;;
-    esac
-    jq --arg url "https://github.com/$5/issues/$3" --argjson a "$a" \
-      'map(if .html_url == $url then .assignees = $a else . end)' "$F/subs.json" >"$F/subs.new"
-    mv "$F/subs.new" "$F/subs.json"
-    ;;
-  *) echo "fake gh: unexpected: $*" >&2; exit 1 ;;
-esac
+assign() {
+  jq --arg url "$1" --argjson a "$2" 'map(if .html_url == $url then .assignees = $a else . end)' "$F" >"$F.new"
+  mv "$F.new" "$F"
+}
+if [[ $1 == api && $2 =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)/sub_issues$ ]]; then
+  if [[ -e $FANOUT_TEST/gh-fail ]]; then
+    echo "gh: HTTP 502: Bad Gateway" >&2
+    exit 1
+  fi
+  [[ $3 == --paginate && $4 == --jq ]] || exit 1
+  jq -r --arg p "https://github.com/${BASH_REMATCH[1]}/issues/${BASH_REMATCH[2]}" "map(select(.parent == \$p)) | $5" "$F"
+  # Another session claims a ticket right after this read.
+  for s in "$FANOUT_TEST"/steal-*; do
+    [[ -e $s ]] || continue
+    assign "https://github.com/acme/widgets/issues/${s##*-}" '[{"login": "other"}]'
+    rm "$s"
+  done
+elif [[ $1 == api && $2 =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)$ ]]; then
+  jq -e --arg url "https://github.com/${BASH_REMATCH[1]}/issues/${BASH_REMATCH[2]}" '.[] | select(.html_url == $url)' "$F" ||
+    { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+elif [[ "$1 $2 $4" == "issue edit -R" ]]; then
+  case $6 in
+    --add-assignee) a='[{"login": "me"}]' ;;
+    --remove-assignee) a='[]' ;;
+    *) exit 1 ;;
+  esac
+  assign "https://github.com/$5/issues/$3" "$a"
+else
+  echo "fake gh: unexpected: $*" >&2
+  exit 1
+fi
 EOF
 cat >"$T/bin/grove" <<'EOF'
 #!/usr/bin/env bash
@@ -123,28 +150,71 @@ case "$1 $2" in
 esac
 EOF
 mkdir -p "$T/other"
-# The agent: writes the arguments it got where the test reads them, then waits like an agent.
+# The agents. fakeagent writes the folder and arguments it got where the test reads them, says it is idle, and
+# keeps each line it is sent, as done; fakeworking says it is working; fakestuck says nothing, like an agent at a
+# dialog.
 cat >"$T/bin/fakeagent" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$PWD" "$@" >"$FANOUT_TEST/agent-$HC_TERMINAL_ID"
+printf '\e]7501;state=idle\a'
+while IFS= read -r line; do
+  printf '%s\n' "$line" >>"$FANOUT_TEST/input-$HC_TERMINAL_ID"
+  printf '\e]7501;state=done\a'
+done
+exec sleep 600
+EOF
+cat >"$T/bin/fakeworking" <<'EOF'
+#!/usr/bin/env bash
+printf '\e]7501;state=working\a'
+exec sleep 600
+EOF
+cat >"$T/bin/fakestuck" <<'EOF'
+#!/usr/bin/env bash
 exec sleep 600
 EOF
 # Their shebangs name the bash that runs this test: /usr/bin/env is not in the Nix build sandbox.
 sed -i "1s|.*|#!$(command -v bash)|" "$T"/bin/*
 chmod +x "$T"/bin/*
+# The role templates, as a machine puts them where herdr-core reads them.
+template() {
+	printf -- '---\nname: %s\ndescription: test role %s\ncommand: %s %s\n---\nRole: `%s`.\n' "$1" "$1" "$2" "$1" "$1" \
+		>"$T/config/herdr-core/templates/$1.md"
+}
+for role in hitl researcher implementer; do template "$role" fakeagent; done
 
 hc() { "${E[@]}" "$core" "$@"; }
 run() { "${E[@]}" bash "$fanout" "$@"; }
 doc() { echo '{"jsonrpc":"2.0","id":1,"method":"doc.get","params":{"name":"herdr-app"}}' | hc connect | jq -c 'select(.id == 1) | .result'; }
-subs_unclaim() { jq 'map(if .number == 2 or .number == 6 then .assignees = [] else . end)' "$T/fix/subs.json" >"$T/fix/s" && mv "$T/fix/s" "$T/fix/subs.json"; }
-agent_args() {
+issue() { jq -c --arg url "$w/$1" '.[] | select(.html_url == $url)' "$T/fix/issues.json"; }
+claimed() { jq -c '[.[] | select(.assignees == [{"login": "me"}]) | .html_url | ltrimstr("https://github.com/")]' "$T/fix/issues.json"; }
+unclaim() {
+	jq 'map(if any(.assignees[]; .login == "me" or .login == "other" or .login == "all") then .assignees = [] else . end)' \
+		"$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"
+}
+claim_all() { jq 'map(if .number > 1 and .assignees == [] then .assignees = [{"login": "all"}] else . end)' "$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"; }
+edits_since() { tail -n +"$(($1 + 1))" "$T/gh.log" | grep 'issue edit' || true; }
+waitfor() {
 	local _
 	for _ in $(seq 50); do
-		[[ -s $T/agent-$1 ]] && break
+		[[ -s $1 ]] && break
 		sleep 0.2
 	done
+}
+agent_args() {
+	waitfor "$T/agent-$1"
 	cat "$T/agent-$1" 2>/dev/null
 }
+# What a role's agent got as its first message: its template's body, a blank line, its task.
+input_is() {
+	local _
+	for _ in $(seq 50); do
+		[[ $(cat "$T/input-$1" 2>/dev/null) == "$2" ]] && return 0
+		sleep 0.2
+	done
+	echo "got: $(cat "$T/input-$1" 2>/dev/null)"
+	return 1
+}
+labelled() { hc ls --all --json --label "$1" | jq -r '[.terminals[].address] | join(" ")'; }
 
 hc server start --json >/dev/null
 socket=$(hc server status --json | jq -r '.socket // empty')
@@ -158,171 +228,338 @@ socket=$(hc server status --json | jq -r '.socket // empty')
 }
 
 # A space that is already there, with a field this script does not know: it must come out as it went in.
-seed='{"spaces":[{"id":"spseed","name":"seed","folder":"/seed","extra":{"kept":true},"tabs":[{"id":"tbseed","name":"keep me","root":{"type":"row","id":"tbseed","children":[{"type":"block","id":"pseed","content":{"terminal":"t1"}}]}}]}]}'
+seed='{"spaces":[{"id":"spseed","name":"seed","folder":"/seed","extra":{"kept":true},"tabs":[{"id":"tbseed","name":"keep me","root":{"type":"row","id":"tbseed","children":[{"type":"block","id":"pseed","content":{"terminal":"tseed"}}]}}]}]}'
 jq -c --argjson v "$seed" -n '{jsonrpc: "2.0", id: 1, method: "doc.set", params: {name: "herdr-app", version: 0, value: $v}}' | hc connect >/dev/null
 seeded=$(doc | jq -c '.value.spaces[0]')
 
-# The default prompt's second paragraph, as herdr-fanout writes it.
+# Each ticket's task: its skill, the rule for heavy jobs, and any words given.
 # shellcheck disable=SC2016 # the backticks are text for the agent
-rule='Before every heavy job (devenv test, nix flake check, nix build, bats/kcov, sbt, cargo, docker, each side of a critic'"'"'s differential run) take a slot with `agent-slot run -l "<ticket>: <what>" -- <cmd>` (it may wait: run it in the background), and put this rule in every critic or subagent brief that runs heavy commands.'
-wayfinder_prompt() { printf '/mattpocock-skills:wayfinder https://github.com/acme/widgets/issues/1 #%s\n\n%s' "$1" "$rule"; }
+rule='Before every heavy job (devenv test, nix flake check, nix build, bats/kcov, sbt, cargo, docker, each side of a critic'"'"'s differential run) take a slot with `karakuri slot run -l "<ticket>: <what>" -- <cmd>` (it may wait: run it in the background), and put this rule in every critic or subagent brief that runs heavy commands.'
+wayfinder_task() { printf '/mattpocock-skills:wayfinder %s/1 #%s\n\n%s' "$w" "$1" "$rule"; }
+first_message() { printf 'Role: `%s`.\n\n%s' "$1" "$2"; }
 
 echo "=== --dry-run"
-out=$(run --dry-run --space work --agent "$T/bin/fakeagent" acme/widgets#1)
+out=$(run --dry-run --space work acme/widgets#1)
 echo "$out"
-check "dry run lists the frontier, issue-2 and issue-6 only" \
-	test "$(grep -c 'would claim' <<<"$out")" = 2
+check "dry run lists the roles of the frontier: #2, #6 and #7" \
+	test "$(grep 'would claim' <<<"$out" | cut -d: -f1 | tr '\n' '|')" = "#2 Spread prepared work by|#6 Names|#7|"
 check "dry run counts the agents alive" grep -qx 'agents: 0 alive, at most 16, room for 16' <<<"$out"
-check "dry run names the wayfinder prompt, with the slot rule" grep -qF "issue-2: would claim https://github.com/acme/widgets/issues/2 and run: $T/bin/fakeagent $(printf '%q' "$(wayfinder_prompt 2)")" <<<"$out"
+check "dry run counts the agents working" grep -qx 'working: 0, researcher and implementer start while fewer than 6' <<<"$out"
+check "dry run names the role and the wayfinder task, with the slot rule" \
+	grep -qxF "#2 Spread prepared work by: would claim $w/2 and start implementer: $(printf '%q' "$(wayfinder_task 2)")" <<<"$out"
+check "a grilling ticket goes to hitl, a research ticket to researcher" \
+	test "$(grep 'would claim' <<<"$out" | sed 's/.* and start \([a-z]*\):.*/\1/' | tr '\n' ' ')" = "implementer hitl researcher "
+check "a ticket with no role is reported with its labels" \
+	grep -qxF "#8 Untyped: not spread, no role for its labels (needs-triage): $w/8" <<<"$out"
 check "dry run claims nothing" test "$(grep -c 'issue edit' "$T/gh.log" || true)" = 0
 check "dry run starts nothing" test "$(hc ls --json | jq '.terminals | length')" = 0
 check "dry run writes nothing" test "$(doc | jq .version)" = 1
 
-echo "=== a new space by name, agents started from grove's clone"
-run --space work --agent "$T/bin/fakeagent" https://github.com/acme/widgets/issues/1
+echo "=== a new effort without --space"
+set +e
+out=$(run acme/widgets#1 2>&1)
+status=$?
+set -e
+echo "$out"
+check "fails" test "$status" = 1
+check "asks for --space" grep -qxF "karakuri fanout: $w/1 has no space yet: pass --space <name>" <<<"$out"
+check "claims nothing" test "$(grep -c 'issue edit' "$T/gh.log" || true)" = 0
+
+echo "=== a new space by name, each role started from grove's clone"
+out=$(run --space work https://github.com/acme/widgets/issues/1)
+echo "$out"
 d=$(doc)
 space=$(jq -c '.value.spaces[] | select(.name == "work")' <<<"$d")
+work=$(jq -r .id <<<"$space")
 check "a space named work" test -n "$space"
 check "its folder is grove's clone" test "$(jq -r .folder <<<"$space")" = "$T/work"
-check "tabs issue-2 and issue-6, in map order" test "$(jq -c '[.tabs[].name]' <<<"$space")" = '["issue-2","issue-6"]'
+check "the tabs named #<n> <title>, cut at a word to fit 28 characters, in map order" \
+	test "$(jq -c '[.tabs[].name]' <<<"$space")" = '["#2 Spread prepared work by","#6 Names","#7"]'
 check "the space already there is unchanged" test "$(jq -c '.value.spaces[] | select(.id == "spseed")' <<<"$d")" = "$seeded"
-check "both tickets claimed" test "$(jq -c '[.[] | select(.assignees == [{"login": "me"}]) | .number]' "$T/fix/subs.json")" = '[2,6]'
+check "the three tickets claimed, the one without a role not" test "$(claimed)" = '["acme/widgets/issues/2","acme/widgets/issues/6","acme/widgets/issues/7"]'
+check "reports the one without a role" grep -qF "#8 Untyped: not spread, no role" <<<"$out"
 for t in $(jq -r '.tabs[].root.children[0].content.terminal' <<<"$space"); do
 	rec=$(hc get "$t" --json)
-	tab=$(jq -r --arg t "$t" '.tabs[] | select(.root.children[0].content.terminal == $t)' <<<"$space")
-	n=$(jq -r '.name | ltrimstr("issue-")' <<<"$tab")
-	check "$t: labelled with the space and its tab" test "$(jq -r '.labels["herdr.space"] + " " + .labels["herdr.tab"]' <<<"$rec")" = "$(jq -r .id <<<"$space") $(jq -r .id <<<"$tab")"
-	check "$t: kept and without a parent" test "$(jq -c '[.keep, .parent]' <<<"$rec")" = '[true,null]'
+	tab=$(jq -c --arg t "$t" '.tabs[] | select(.root.children[0].content.terminal == $t)' <<<"$space")
+	n=$(jq -r '.name | ltrimstr("#") | split(" ")[0]' <<<"$tab")
+	role=$(jq -r '.labels["karakuri.role"]' <<<"$rec")
+	check "$t: labelled with the space and its tab" test "$(jq -r '.labels["herdr.space"] + " " + .labels["herdr.tab"]' <<<"$rec")" = "$work $(jq -r .id <<<"$tab")"
+	check "$t: labelled with its effort, ticket and role, and no words" \
+		test "$(jq -c '.labels | [.["karakuri.effort"], .["karakuri.ticket"], .["karakuri.prompt"]]' <<<"$rec")" = "[\"$w/1\",\"$w/$n\",null]"
+	check "$t: its role's template, started kept and without a parent" test "$(jq -c '[.template, .keep, .parent]' <<<"$rec")" = "[\"$role\",true,null]"
 	check "$t: the tab's root is the tab's id" test "$(jq -r '.root.id == .id' <<<"$tab")" = true
-	check "$t: the agent runs in grove's clone with the ticket's prompt" \
-		test "$(agent_args "$t")" = "$T/work
-$(wayfinder_prompt "$n")"
+	check "$t: the template's command runs in grove's clone, with no shell around it" test "$(agent_args "$t")" = "$T/work
+$role"
+	check "$t: its first message is the role's body and the ticket's task" input_is "$t" "$(first_message "$role" "$(wayfinder_task "$n")")"
 done
+check "#2 is an implementer, #6 hitl, #7 a researcher" \
+	test "$(for n in 2 6 7; do hc get "$(labelled "karakuri.ticket=$w/$n")" --json | jq -r '.labels["karakuri.role"]'; done | tr '\n' ' ')" = "implementer hitl researcher "
 
-echo "=== again: nothing new on the frontier"
+echo "=== again: nothing new with a role"
 v=$(doc | jq .version)
-out=$(run --space work --agent "$T/bin/fakeagent" acme/widgets#1)
+out=$(run --space work acme/widgets#1)
 echo "$out"
-check "says so" grep -q 'nothing on the frontier' <<<"$out"
+check "reports the ticket left" grep -qF "#8 Untyped: not spread" <<<"$out"
 check "writes nothing" test "$(doc | jq .version)" = "$v"
 
-echo "=== into the space of the tab it runs in, while the app writes the document first"
-subs_unclaim
-host=$(hc run --bg --json --label herdr.space=spseed --label herdr.tab=tbseed -- sleep 600 | jq -r .address)
+echo "=== a refill from one of the effort's tabs: its effort and its words, while the app writes the document first"
+unclaim
+# shellcheck disable=SC2016 # literal text
+words='Sí a todas las recomendaciones: "#{number}" de {map}, $HOME
+y otra línea'
+host=$(hc run --bg --json --label "herdr.space=$work" --label "karakuri.effort=$w/1" --label "karakuri.prompt=$words" -- sleep 600 | jq -r .address)
+out=$("${E[@]}" HC_TERMINAL_ID="$host" bash "$fanout" --dry-run --prompt 'mine: {url}')
+check "--prompt replaces the tab's words, its placeholders filled" \
+	grep -qF "$(printf '%q' "$(wayfinder_task 2)"$'\n\n'"mine: $w/2")" <<<"$out"
 touch "$T/race"
-"${E[@]}" HC_TERMINAL_ID="$host" bash "$fanout" --cwd "$T/work" --prompt 'do {url} ({number} of {map})' --agent "$T/bin/fakeagent" acme/widgets#1
+out=$("${E[@]}" HC_TERMINAL_ID="$host" bash "$fanout")
+echo "$out"
 d=$(doc)
 check "the race happened" test ! -e "$T/race"
-seedspace=$(jq -c '.value.spaces[] | select(.id == "spseed")' <<<"$d")
-check "tabs added to the seed space, named" test "$(jq -c '[.tabs[].name]' <<<"$seedspace")" = '["keep me","issue-2","issue-6"]'
-check "its name, folder and unknown field kept" test "$(jq -c '[.name, .folder, .extra]' <<<"$seedspace")" = '["seed","/seed",{"kept":true}]'
+check "the tabs go into the effort's space, found by label" \
+	test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs[].name]' <<<"$d")" = '["#2 Spread prepared work by","#6 Names","#7","#2 Spread prepared work by","#6 Names","#7"]'
 check "no other new space" test "$(jq '.value.spaces | length' <<<"$d")" = 2
-t=$(jq -r '.tabs[1].root.children[0].content.terminal' <<<"$seedspace")
-check "the --prompt placeholders are filled" \
-	test "$(agent_args "$t" | tail -n 1)" = "do https://github.com/acme/widgets/issues/2 (2 of https://github.com/acme/widgets/issues/1)"
+t=$(jq -r --arg id "$work" '.value.spaces[] | select(.id == $id) | .tabs[3].root.children[0].content.terminal' <<<"$d")
+check "the words come after the task, placeholders filled" \
+	input_is "$t" "$(first_message implementer "$(wayfinder_task 2)"$'\n\n'"Sí a todas las recomendaciones: \"#2\" de $w/1, \$HOME
+y otra línea")"
+check "and go on in the label, as given" test "$(hc get "$t" --json | jq -r '.labels["karakuri.prompt"]')" = "$words"
 
-echo "=== a new space the app adopted first, unnamed"
-subs_unclaim
-touch "$T/race"
-run --space later --cwd "$T/work" --agent "$T/bin/fakeagent" acme/widgets#1
+echo "=== --space for an effort that has one"
+unclaim
+run --space elsewhere --limit 1 acme/widgets#1
 d=$(doc)
-check "named by the script" test "$(jq -c '[.value.spaces[] | select(.name == "later") | .tabs[].name]' <<<"$d")" = '["issue-2","issue-6"]'
-check "no unnamed space left" test "$(jq '[.value.spaces[] | select(.name == "")] | length' <<<"$d")" = 0
+check "the effort's space wins" test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs | length]' <<<"$d")" = '[7]'
+check "no space named elsewhere" test "$(jq '[.value.spaces[] | select(.name == "elsewhere")] | length' <<<"$d")" = 0
 
-echo "=== an agent that does not start"
-subs_unclaim
-touch "$T/fail-run"
-v=$(doc | jq .version)
+echo "=== another effort, by the name of a space that holds this one's tabs"
+lines=$(wc -l <"$T/gh.log")
 set +e
-out=$(run --space work --cwd "$T/work" --agent "$T/bin/fakeagent" --limit 1 acme/widgets#1 2>&1)
+out=$(run --space work acme/widgets#10 2>&1)
+status=$?
+set -e
+echo "$out"
+check "refused" test "$status" = 1
+check "says whose tabs" grep -qxF "karakuri fanout: the space work holds the tabs of another effort, $w/1: pick another name" <<<"$out"
+check "claims nothing" test -z "$(edits_since "$lines")"
+
+echo "=== a plain parent issue: ready-for-agent goes to implementer, with the implement skill"
+out=$(run --space plans acme/widgets#10)
+echo "$out"
+t=$(labelled "karakuri.ticket=$w/11")
+check "#11 started as implementer" test "$(hc get "$t" --json | jq -r .template)" = implementer
+check "with the implement skill" input_is "$t" "$(first_message implementer "/mattpocock-skills:implement $w/11"$'\n\n'"$rule")"
+check "#12 (needs-info) is left" grep -qxF "#12 Ask: not spread, no role for its labels (needs-info): $w/12" <<<"$out"
+
+echo "=== a ticket claimed meanwhile"
+unclaim
+touch "$T/steal-2"
+lines=$(wc -l <"$T/gh.log")
+out=$(run --limit 2 acme/widgets#1)
+echo "$out"
+check "read again and left" grep -qxF "#2 Spread prepared work by: not spread, claimed meanwhile: $w/2" <<<"$out"
+check "only the other claimed" test "$(edits_since "$lines")" = "gh issue edit 6 -R acme/widgets --add-assignee @me"
+
+echo "=== the cap on working agents"
+unclaim
+jq -n '{terminals: [range(5) | {address: "t\(.)", agent: "claude-code", state: "live", status: "working"}]}' >"$T/ls.json"
+out=$(run --dry-run acme/widgets#1)
+echo "$out"
+check "counts the working ones" grep -qx 'working: 5, researcher and implementer start while fewer than 6' <<<"$out"
+check "one AFK role, then the cap: hitl has none" \
+	test "$(grep 'would claim' <<<"$out" | cut -d: -f1 | tr '\n' '|')" = "#2 Spread prepared work by|#6 Names|"
+check "says why #7 waits" grep -qxF "#7: not spread, 6 agents working (--max-working 6): $w/7" <<<"$out"
+out=$(run --dry-run --max-working 7 acme/widgets#1)
+check "--max-working 7 lets it start" grep -qF "#7: would claim" <<<"$out"
+lines=$(wc -l <"$T/gh.log")
+run acme/widgets#1 >/dev/null
+check "a real run claims the same two" test "$(edits_since "$lines")" = "gh issue edit 2 -R acme/widgets --add-assignee @me
+gh issue edit 6 -R acme/widgets --add-assignee @me"
+rm "$T/ls.json"
+
+echo "=== a role that does not take its task"
+unclaim
+template implementer fakestuck
+before=$(labelled "karakuri.ticket=$w/2")
+v=$(doc | jq .version)
+lines=$(wc -l <"$T/gh.log")
+set +e
+out=$(run --limit 1 acme/widgets#1 2>&1)
+status=$?
+set -e
+template implementer fakeagent
+echo "$out"
+check "fails" test "$status" = 1
+check "says so, with the core's reason" grep -qF "#2 Spread prepared work by: implementer did not take its task (it never reported its status" <<<"$out"
+check "its terminal is gone" test "$(labelled "karakuri.ticket=$w/2")" = "$before"
+check "claimed, then unclaimed" test "$(edits_since "$lines")" = "gh issue edit 2 -R acme/widgets --add-assignee @me
+gh issue edit 2 -R acme/widgets --remove-assignee @me"
+check "writes nothing" test "$(doc | jq .version)" = "$v"
+
+echo "=== a role that does not start"
+unclaim
+touch "$T/fail-run"
+set +e
+out=$(run --cwd "$T/work" --limit 1 acme/widgets#1 2>&1)
 status=$?
 set -e
 rm "$T/fail-run"
 echo "$out"
 check "fails" test "$status" = 1
-check "--limit 1 tried issue-2 only, claimed then unclaimed" test "$(tail -n 2 "$T/gh.log")" = "gh issue edit 2 -R acme/widgets --add-assignee @me
-gh issue edit 2 -R acme/widgets --remove-assignee @me"
-check "unclaims it" test "$(jq -c '.[] | select(.number == 2) | .assignees' "$T/fix/subs.json")" = '[]'
+check "says so" grep -qxF "#2 Spread prepared work by: implementer did not start; $w/2 is unclaimed again" <<<"$out"
+check "unclaims it" test "$(issue 2 | jq -c .assignees)" = '[]'
+check "writes nothing" test "$(doc | jq .version)" = "$v"
+
+echo "=== the document cannot be written"
+unclaim
+touch "$T/doc-fail"
+live=$(hc ls --json | jq '.terminals | length')
+set +e
+out=$(run --limit 2 acme/widgets#1 2>&1)
+status=$?
+set -e
+rm "$T/doc-fail"
+echo "$out"
+check "fails" test "$status" = 1
+check "says what it undid" grep -qxF "karakuri fanout: cannot write the herdr-app document: io_error; the roles it started are ended and their tickets unclaimed again" <<<"$out"
+check "the roles it started are ended" test "$(hc ls --json | jq '.terminals | length')" = "$live"
+check "their tickets unclaimed" test "$(claimed)" = '[]'
 check "writes nothing" test "$(doc | jq .version)" = "$v"
 
 echo "=== GitHub fails"
 touch "$T/gh-fail"
 set +e
-out=$(run --space work --cwd "$T/work" --agent "$T/bin/fakeagent" acme/widgets#1 2>&1)
+out=$(run acme/widgets#1 2>&1)
 status=$?
 set -e
 rm "$T/gh-fail"
 echo "$out"
 check "fails" test "$status" = 1
-check "says it could not read the map's tickets" grep -q 'cannot read the sub-issues of https://github.com/acme/widgets/issues/1' <<<"$out"
+check "says it could not read the effort's tickets" grep -qF "cannot read the sub-issues of $w/1" <<<"$out"
 check "writes nothing" test "$(doc | jq .version)" = "$v"
 
 echo "=== a ticket in another repo"
-jq '(map(if .number == 2 or .number == 6 then .assignees = [{"login": "me"}] else . end)) + [{"number": 2,
-  "html_url": "https://github.com/acme/other/issues/2", "state": "open", "assignees": [],
-  "issue_dependencies_summary": {"blocked_by": 0}}]' "$T/fix/subs.json" >"$T/fix/s"
-mv "$T/fix/s" "$T/fix/subs.json"
+claim_all
+jq '. + [{number: 2, html_url: "https://github.com/acme/other/issues/2", title: "Elsewhere too", state: "open",
+  assignees: [], labels: [{name: "wayfinder:task"}], issue_dependencies_summary: {blocked_by: 0},
+  parent: "https://github.com/acme/widgets/issues/1"}]' "$T/fix/issues.json" >"$T/fix/i"
+mv "$T/fix/i" "$T/fix/issues.json"
 lines=$(wc -l <"$T/gh.log")
-out=$(run --dry-run --space cross --agent "$T/bin/fakeagent" acme/widgets#1)
+out=$(run --dry-run acme/widgets#1)
 echo "$out"
-check "dry run names the other repo's clone" grep -qF "other-issue-2: would claim https://github.com/acme/other/issues/2 and run in $T/home/git/acme/other:" <<<"$out"
-run --space cross --agent "$T/bin/fakeagent" acme/widgets#1
-d=$(doc)
-space=$(jq -c '.value.spaces[] | select(.name == "cross")' <<<"$d")
-check "its tab says which repo" test "$(jq -c '[.tabs[].name]' <<<"$space")" = '["other-issue-2"]'
-check "the space's folder is the map's clone" test "$(jq -r .folder <<<"$space")" = "$T/work"
-check "claimed in its own repo, and nothing else" test "$(tail -n +"$((lines + 1))" "$T/gh.log" | grep 'issue edit')" = \
-	"gh issue edit 2 -R acme/other --add-assignee @me"
-check "acme/widgets#2 untouched" test "$(jq -c '.[] | select(.html_url | endswith("widgets/issues/2")) | .assignees' "$T/fix/subs.json")" = '[{"login":"me"}]'
-t=$(jq -r '.tabs[0].root.children[0].content.terminal' <<<"$space")
-check "its agent starts in that repo's clone" test "$(agent_args "$t" | head -n 1)" = "$T/other"
+check "dry run names the other repo's clone" grep -qF "other#2 Elsewhere too: would claim https://github.com/acme/other/issues/2 and start implementer in $T/home/git/acme/other:" <<<"$out"
+run acme/widgets#1
+t=$(labelled "karakuri.ticket=https://github.com/acme/other/issues/2")
+check "its tab says which repo" test "$(doc | jq -r --arg t "$t" '.value.spaces[].tabs[] | select(.root.children[0].content.terminal == $t) | .name')" = "other#2 Elsewhere too"
+check "claimed in its own repo, and nothing else" test "$(edits_since "$lines")" = "gh issue edit 2 -R acme/other --add-assignee @me"
+check "its role starts in that repo's clone" test "$(agent_args "$t" | head -n 1)" = "$T/other"
 
 echo "=== --max-agents: every live Claude Code session counts, idle ones too"
-subs_unclaim
-# 14 live Claude Code sessions: 12 at work and 2 done, idle but alive, holding their memory. What does not count:
-# a finished terminal and a shell.
-jq -n '{terminals: ([range(12) | {address: "t\(.)", agent: "claude-code", state: "live", status: "working"}]
-  + [{address: "td1", agent: "claude-code", state: "live", status: "done"},
-     {address: "td2", agent: "claude-code", state: "live", status: "done"},
-     {address: "tf", agent: "claude-code", state: "finished"},
+unclaim
+# 14 live Claude Code sessions: 2 at work and 12 done, idle but alive, holding their memory. What does not count: a
+# finished terminal and a shell.
+jq -n '{terminals: ([range(2) | {address: "t\(.)", agent: "claude-code", state: "live", status: "working"}]
+  + [range(12) | {address: "td\(.)", agent: "claude-code", state: "live", status: "done"}]
+  + [{address: "tf", agent: "claude-code", state: "finished"},
      {address: "tz", agent: "zsh", state: "live"}])}' >"$T/ls.json"
-out=$(run --dry-run --space capped --cwd "$T/work" --agent "$T/bin/fakeagent" acme/widgets#1)
+out=$(run --dry-run acme/widgets#1)
 echo "$out"
 check "dry run shows the arithmetic, the done sessions counted" grep -qx 'agents: 14 alive, at most 16, room for 2' <<<"$out"
-check "dry run says the cap leaves room for 2 of 3" grep -qF 'room for 2 of the 3 tickets on the frontier' <<<"$out"
-check "dry run lists 2, in map order" test "$(grep 'would claim' <<<"$out" | cut -d: -f1 | tr '\n' ' ')" = "issue-2 issue-6 "
+check "dry run lists 2, in map order" test "$(grep 'would claim' <<<"$out" | cut -d: -f1 | tr '\n' '|')" = "#2 Spread prepared work by|#6 Names|"
+check "and says the third waits" grep -qxF "#7: not spread, no room for another agent (--max-agents 16): $w/7" <<<"$out"
 jq '.terminals += [{address: "tx", agent: "claude-code", state: "live", status: "blocked"}]' "$T/ls.json" >"$T/ls.new"
 mv "$T/ls.new" "$T/ls.json"
 lines=$(wc -l <"$T/gh.log")
-run --space capped --cwd "$T/work" --agent "$T/bin/fakeagent" acme/widgets#1
-d=$(doc)
-check "opens one tab, the first in map order" test "$(jq -c '[.value.spaces[] | select(.name == "capped") | .tabs[].name]' <<<"$d")" = '["issue-2"]'
-check "claims that ticket only" test "$(tail -n +"$((lines + 1))" "$T/gh.log" | grep 'issue edit')" = \
-	"gh issue edit 2 -R acme/widgets --add-assignee @me"
+run acme/widgets#1 >/dev/null
+check "claims one ticket, the first in map order" test "$(edits_since "$lines")" = "gh issue edit 2 -R acme/widgets --add-assignee @me"
 v=$(doc | jq .version)
 lines=$(wc -l <"$T/gh.log")
 set +e
-out=$(run --space capped --cwd "$T/work" --agent "$T/bin/fakeagent" --max-agents 15 acme/widgets#1 2>&1)
+out=$(run --max-agents 15 acme/widgets#1 2>&1)
 status=$?
 set -e
 echo "$out"
 check "a full machine opens nothing and exits 0" test "$status" = 0
 check "says there is no room" grep -qF 'no room for another agent (--max-agents 15); nothing opened' <<<"$out"
-check "claims nothing" test "$(tail -n +"$((lines + 1))" "$T/gh.log" | grep -c 'issue edit' || true)" = 0
+check "claims nothing" test -z "$(edits_since "$lines")"
 check "writes nothing" test "$(doc | jq .version)" = "$v"
 rm "$T/ls.json"
 
+echo "=== a refill whose space was closed"
+host=$(hc run --bg --json --label herdr.space=spgone --label "karakuri.effort=$w/20" -- sleep 600 | jq -r .address)
+lines=$(wc -l <"$T/gh.log")
+out=$("${E[@]}" HC_TERMINAL_ID="$host" bash "$fanout")
+echo "$out"
+check "does nothing" grep -qxF "karakuri fanout: the space of $w/20 is closed; nothing spread" <<<"$out"
+check "claims nothing" test -z "$(edits_since "$lines")"
+check "makes no space" test "$(doc | jq '[.value.spaces[] | select(.id == "spgone")] | length')" = 0
+
+echo "=== the sweep"
+claim_all
+quiet() { hc run --bg --json "${@:2}" -- "$1" | jq -r .address; }
+gone=$(quiet fakeagent --label "karakuri.ticket=$w/3")
+fresh=$(quiet fakeagent --label "karakuri.ticket=$w/3")
+open=$(quiet fakeagent --label "karakuri.ticket=$w/2")
+busy=$(quiet fakeworking --label "karakuri.ticket=$w/3")
+mine=$(quiet fakeagent)
+self=$(quiet fakeagent --label "karakuri.ticket=$w/3")
+ended=$(quiet true --label "karakuri.ticket=$w/3")
+for t in "$gone" "$open" "$busy" "$mine" "$self"; do touch "$T/old-$t"; done
+sleep 1
+# The swept terminal's tab, in a space of its own.
+d=$(doc)
+jq -c --arg t "$gone" '{jsonrpc: "2.0", id: 1, method: "doc.set", params: {name: "herdr-app", version: .version,
+  value: (.value | .spaces += [{id: "spsweep", name: "sweep", folder: "/", tabs: [
+    {id: "tbg", name: "gone", root: {type: "row", id: "tbg", children: [{type: "block", id: "pg", content: {terminal: $t}}]}},
+    {id: "tbk", name: "kept", root: {type: "row", id: "tbk", children: [{type: "block", id: "pk", content: {terminal: "tseed"}}]}}]}])}}' <<<"$d" |
+	hc connect >/dev/null
+out=$("${E[@]}" HC_TERMINAL_ID="$self" bash "$fanout" --dry-run acme/widgets#1)
+echo "$out"
+check "dry run names the quiet one and the finished one" test "$(grep 'would sweep' <<<"$out" | cut -d: -f1 | sort | tr '\n' ' ')" = "$(printf '%s\n' "$gone" "$ended" | sort | tr '\n' ' ')"
+check "dry run ends nothing" test "$(hc get "$gone" --json | jq -r .state)" = live
+out=$("${E[@]}" HC_TERMINAL_ID="$self" bash "$fanout" acme/widgets#1)
+echo "$out"
+check "the quiet one of a closed ticket is gone" test "$(hc get "$gone" --json 2>/dev/null | jq -r .state)" = ""
+check "the finished one is removed" test "$(hc get "$ended" --json 2>/dev/null | jq -r .state)" = ""
+for t in "$fresh" "$open" "$busy" "$mine" "$self"; do
+	check "$t stays: quiet less than an hour, open ticket, working, no ticket label, or the one running it" \
+		test "$(hc get "$t" --json | jq -r .state)" = live
+done
+check "its tab left the document, the rest stayed" \
+	test "$(doc | jq -c '[.value.spaces[] | select(.id == "spsweep") | .tabs[].name]')" = '["kept"]'
+check "the seed space is unchanged" test "$(doc | jq -c '.value.spaces[] | select(.id == "spseed")')" = "$seeded"
+
+echo "=== the lock"
+flock "$T/run/karakuri-fanout.lock" sleep 2 &
+sleep 0.5
+start=$(date +%s)
+out=$(run acme/widgets#1 2>&1)
+check "waits for the run that holds it" grep -qF 'another run holds' <<<"$out"
+check "then runs" test "$(($(date +%s) - start))" -ge 1
+wait
+# A run that finds no core starts it; the core must not inherit the run's lock.
+hc server stop --json >/dev/null
+run acme/widgets#1 >/dev/null
+check "a core the run started does not hold its lock" flock -n "$T/run/karakuri-fanout.lock" true
+
 echo "=== misuse"
-for args in "" "--space" "--limit 0 acme/widgets#1" "--max-agents 0 acme/widgets#1" "--max-agents x acme/widgets#1" "not-an-issue" "--bogus acme/widgets#1"; do
+for args in "" "--space" "--limit 0 acme/widgets#1" "--max-agents 0 acme/widgets#1" "--max-agents x acme/widgets#1" \
+	"--max-working 0 acme/widgets#1" "--agent x acme/widgets#1" "not-an-issue" "--bogus acme/widgets#1" "acme/widgets#1 acme/widgets#10"; do
 	# shellcheck disable=SC2086 # split on purpose
 	if run $args >/dev/null 2>&1; then
 		echo "FAIL: accepted: $args"
 		fails=$((fails + 1))
 	else echo "ok: refused: $args"; fi
 done
-subs_unclaim
-out=$("${E[@]}" bash "$fanout" acme/widgets#1 2>&1 || true)
-check "outside herdr without --space asks for one" grep -q 'not in a herdr tab: pass --space' <<<"$out"
+set +e
+out=$(run 2>&1)
+status=$?
+set -e
+check "outside herdr, no effort shows the usage" test "$status:$(head -n 1 <<<"$out")" = "2:Usage: karakuri fanout [options] [<effort>]"
+plain=$(hc run --bg --json -- sleep 600 | jq -r .address)
+out=$("${E[@]}" HC_TERMINAL_ID="$plain" bash "$fanout" 2>&1 || true)
+check "in a tab it did not start, no effort asks for one" \
+	grep -qxF "karakuri fanout: this terminal ($plain) is not one karakuri fanout started: name the effort (see --help)" <<<"$out"
 
 echo "=== no herdr-core on the PATH"
 # The package puts the declared core on the PATH; there is no other place to look, ~/.local/bin included.

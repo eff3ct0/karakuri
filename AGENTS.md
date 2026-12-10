@@ -2,7 +2,7 @@
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
 which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with three subcommands in `libexec/`:
-`karakuri fanout` (`fanout.sh`), which spreads a map's frontier into herdr tabs, one agent per ticket,
+`karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket,
 `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, and `karakuri trust-clone`
 (`trust-clone.sh`), which starts an agent past its trust dialog and pins a new Claude session to its herdr-core
 terminal; and a Nix flake (`nix/`) with its
@@ -31,9 +31,11 @@ next; each change implements a GitHub issue, read it before changing behaviour.
     `karakuri.resources.nixDaemon.{maxJobs,cores,cpuSchedPolicy,ioSchedClass,ioSchedPriority,unit}`, each of which
     writes nothing while unset;
   - the commands `karakuri fanout` and `karakuri slot`, and the aliases `herdr-fanout` and `agent-slot`, which print
-    their own names: their options, output, exit codes, the herdr labels and the `herdr-app` document they write, the
-    `gh` claims, the slot folder (`~/.local/state/agent-slots`, `AGENT_SLOT_DIR`), its `capacity` file and
-    `AGENT_SLOT_HELD`;
+    their own names: their options, output, exit codes, the labels they write (herdr's `herdr.space`, `herdr.tab` and
+    `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role` and `karakuri.prompt`), the `herdr-app`
+    document, the `gh` claims, the role templates `karakuri fanout` starts by name (`hitl`, `researcher`,
+    `implementer`), its lock (`$XDG_RUNTIME_DIR/karakuri-fanout.lock`), the slot folder
+    (`~/.local/state/agent-slots`, `AGENT_SLOT_DIR`), its `capacity` file and `AGENT_SLOT_HELD`;
   - `karakuri trust-clone <agent command…>`: the clones it trusts (`<root>/<owner>/<repo>` and their worktrees, the
     root being `KARAKURI_GIT_ROOT` or `~/git`), the entry it merges into Claude Code's global file
     (`$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`) under Claude's lock, the `-c` it gives `codex`, the
@@ -72,8 +74,8 @@ next; each change implements a GitHub issue, read it before changing behaviour.
   - `test/cli.bats`: the subcommands, and the aliases under their own names.
   - `test/fanout.bats` runs `test/fanout.sh`, which runs `libexec/fanout.sh` against a real herdr-core (the one on the
     PATH: the declared core, which `nix develop`, devenv and `nix flake check` put there) started in scratch folders,
-    with fake `gh`, `grove` and agent. It never touches a live core: it aborts unless the core's socket is under its
-    scratch folder.
+    with fake `gh`, `grove`, role templates and agents. It never touches a live core: it aborts unless the core's
+    socket is under its scratch folder.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
   - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,
