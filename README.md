@@ -140,6 +140,27 @@ never with one older than a core a consuming machine runs: saved state only move
 start on state a newer one wrote. `nix flake check` then builds the core and runs `karakuri fanout`'s test against it.
 A machine gets the bump by moving its `karakuri` input.
 
+### The nightly bump
+
+Every night `.github/workflows/update-herdr-core.yml` moves the pin to herdr's latest release and pushes it to this
+repo's `main` with no pull request, only if `nix flake check` passes with it, so that a consuming machine follows the
+laptop's core within a night or two. It runs at 22:00 UTC, before a consuming configuration's own nightly update of its
+inputs; that update is the second gate, since it moves the `karakuri` input only when the machine builds with it.
+
+- **The script**, `nix/herdr-core/update.sh`, is the same one a person or an agent runs by hand. It reads
+  `core/latest.json` and moves only forward: a release older than the pin is ignored, and the pin's own version
+  changes nothing. A newer release has its manifest, `core/<version>/manifest.json`, written over the pin verbatim,
+  and the commit message printed on stdout.
+- **By hand**, from a checkout: `nix develop -c nix/herdr-core/update.sh > message`; if it printed something,
+  `nix flake check`, then `git commit -F message nix/herdr-core/manifest.json`. `workflow_dispatch` runs the workflow
+  at any time: `gh workflow run update-herdr-core.yml -R eff3ct0/karakuri`.
+- **The commits** on `main` are `herdr-core <version>`, with the release's notes as the body, rebased onto `main`
+  before the push.
+- **A new protocol generation** is followed like any release, never held back: a machine held back would be cut off
+  once the laptop's app moves to it. The commit's subject names it, `herdr-core <version> (protocol generation <n>)`:
+  that day, update the Herdr app on the laptop, so that it speaks the generation the machines' cores move to that
+  night.
+
 ## The old names
 
 `herdr-fanout` and `agent-slot` are aliases of `karakuri fanout` and `karakuri slot`, packages of their own that print
