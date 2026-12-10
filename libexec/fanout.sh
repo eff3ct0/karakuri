@@ -103,10 +103,9 @@ else
 	die "not a GitHub issue: $map_ref"
 fi
 
-# The core the Herdr app runs here, found the way the app finds it.
+# The core the Herdr app runs here: the declared one, which the package puts first on the PATH.
 hc_bin=$(command -v herdr-core || true)
-[[ -n $hc_bin ]] || hc_bin=$HOME/.local/bin/herdr-core
-[[ -x $hc_bin ]] || die "herdr-core not found on PATH nor at $hc_bin"
+[[ -n $hc_bin ]] || die "herdr-core not found on PATH"
 
 # One JSON-RPC call to the core; the params come on stdin, so a large document never hits the argument limit.
 # Prints the result, or the error's kind on stderr and fails.
