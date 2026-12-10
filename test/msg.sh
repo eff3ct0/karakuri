@@ -155,27 +155,28 @@ check "the second gets nothing" test "$(got "$second")" = ""
 hc keep "$second" --off >/dev/null
 hc kill "$second" >/dev/null
 
-echo "=== no live addressee: it fails and sends nothing"
+echo "=== no live addressee: it fails with exit code 3 and sends nothing"
 before=$(received)
+# fail <exit code> <what it says> <from> <args>...
 fail() {
-	local want=$1 out status
-	shift
+	local code=$1 want=$2 out status
+	shift 2
 	set +e
 	out=$(from "$@" 2>&1)
 	status=$?
 	set -e
 	echo "$out"
-	check "fails: $want" test "$status" = 1
+	check "fails ($code): $want" test "$status" = "$code"
 	check "says: $want" grep -qF "$want" <<<"$out"
 }
-fail "no live orchestrator for the effort https://github.com/acme/widgets/issues/5; nothing sent" "$lone" orchestrator "anyone?"
+fail 3 "no live orchestrator for the effort https://github.com/acme/widgets/issues/5; nothing sent" "$lone" orchestrator "anyone?"
 stray=$(agent herdr.space=spK herdr.tab=tbZ)
 up "$stray"
-fail "no live orchestrator in the space karakuri; nothing sent" "$stray" orchestrator "x"
-fail "neither a karakuri.effort nor a herdr.space label" "$bare" orchestrator "x"
-fail "no live orchestrator for the effort $E1; nothing sent" "$orch" orchestrator "to myself"
-fail "no live agent at t999; nothing sent" "$worker" t999 "x"
-fail "is this terminal; nothing sent" "$worker" "$worker" "x"
+fail 3 "no live orchestrator in the space karakuri; nothing sent" "$stray" orchestrator "x"
+fail 3 "neither a karakuri.effort nor a herdr.space label" "$bare" orchestrator "x"
+fail 3 "no live orchestrator for the effort $E1; nothing sent" "$orch" orchestrator "to myself"
+fail 3 "no live agent at t999; nothing sent" "$worker" t999 "x"
+fail 1 "is this terminal; nothing sent" "$worker" "$worker" "x"
 # An agent that exited, leaving the bare shell of its terminal: live, but with no status, and the text would run
 # as a command there.
 hc send "$resources" quit >/dev/null
@@ -184,8 +185,8 @@ for _ in $(seq 50); do
 	sleep 0.1
 done
 check "the resources agent exited, its terminal a live shell" test "$(hc get "$resources" --json | jq -c '[.state, .status]')" = '["live",null]'
-fail "no live resources agent; nothing sent" "$orch" resources "x"
-fail "no live agent at $resources; nothing sent" "$orch" "$resources" "x"
+fail 3 "no live resources agent; nothing sent" "$orch" resources "x"
+fail 3 "no live agent at $resources; nothing sent" "$orch" "$resources" "x"
 # A terminal that finished.
 hc keep "$orch" --off >/dev/null
 hc kill "$orch" >/dev/null
@@ -193,8 +194,8 @@ for _ in $(seq 50); do
 	[[ $(hc get "$orch" --json | jq -r .state) == finished ]] && break
 	sleep 0.1
 done
-fail "no live orchestrator for the effort $E1; nothing sent" "$worker" orchestrator "x"
-fail "no live agent at $orch; nothing sent" "$worker" "$orch" "x"
+fail 3 "no live orchestrator for the effort $E1; nothing sent" "$worker" orchestrator "x"
+fail 3 "no live agent at $orch; nothing sent" "$worker" "$orch" "x"
 sleep 1
 check "nothing was pasted into the bare shell" test "$(hc read "$resources" --json | jq -r .text | grep -cF '[from alpha/orchestrator orchestrator] x' || true)" = 0
 check "nothing was sent by any of them" test "$(received)" = "$before"

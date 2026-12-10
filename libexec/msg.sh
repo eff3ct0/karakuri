@@ -27,7 +27,8 @@ Sends <text> from this herdr terminal to another agent's, prefixed with
                  <hc from="t7"> tag of a message, to answer it
 
 The addressee must be a live agent: a live terminal whose agent reports a status to
-herdr-core, not the bare shell left once it exits. With none it fails and sends nothing.
+herdr-core, not the bare shell left once it exits. With none it fails with exit code 3
+and sends nothing; any other failure is exit code 1.
 It runs only inside a herdr terminal ($HC_TERMINAL_ID).
 EOF
 }
@@ -35,6 +36,11 @@ EOF
 die() {
 	echo "$prog: $*" >&2
 	exit 1
+}
+# No live addressee: exit 3, so that a caller (`karakuri done`) tells it from a failure.
+none() {
+	echo "$prog: $*" >&2
+	exit 3
 }
 
 case ${1:-} in
@@ -103,18 +109,18 @@ orchestrator)
 		found=$(live karakuri.role=orchestrator "herdr.space=$my_space") || die "cannot list herdr-core's terminals"
 		where="in the space ${from%%/*}"
 	else
-		die "this terminal has neither a karakuri.effort nor a herdr.space label: no orchestrator to find; nothing sent"
+		none "this terminal has neither a karakuri.effort nor a herdr.space label: no orchestrator to find; nothing sent"
 	fi
-	[[ -n $found ]] || die "no live orchestrator $where; nothing sent"
+	[[ -n $found ]] || none "no live orchestrator $where; nothing sent"
 	;;
 resources)
 	found=$(live karakuri.role=resources) || die "cannot list herdr-core's terminals"
-	[[ -n $found ]] || die "no live resources agent; nothing sent"
+	[[ -n $found ]] || none "no live resources agent; nothing sent"
 	;;
 *)
 	[[ $to != "$HC_TERMINAL_ID" ]] || die "$to is this terminal; nothing sent"
 	alive=$("$hc_bin" get "$to" --json 2>/dev/null | jq -r '.state == "live" and .status != null') || true
-	[[ $alive == true ]] || die "no live agent at $to; nothing sent"
+	[[ $alive == true ]] || none "no live agent at $to; nothing sent"
 	found=$to
 	;;
 esac
