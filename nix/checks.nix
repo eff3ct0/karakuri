@@ -14,9 +14,10 @@ let
   inherit (pkgs) lib;
 
   # A home with karakuri on: its home-path holds the command and the aliases chosen, every one by default.
-  homeWith =
+  homeWith = karakuri: (homeConfigWith karakuri).activationPackage;
+  homeConfigWith =
     karakuri:
-    (home-manager.lib.homeManagerConfiguration {
+    home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
       modules = [
         homeModule
@@ -32,9 +33,17 @@ let
           // karakuri;
         }
       ];
-    }).activationPackage;
+    };
   hm = homeWith { };
   hmOneAlias = homeWith { aliases = [ "agent-slot" ]; };
+  # The role templates and the agents' section, rendered with the person's name; the name alone writes nothing.
+  roles = homeConfigWith {
+    userName = "Alice";
+    roles.enable = true;
+  };
+  hmRoles = roles.activationPackage;
+  hmNameOnly = homeWith { userName = "Alice"; };
+  noName = homeConfigWith { roles.enable = true; };
 
   # The declared core and its user unit, alone or beside the command; with core unset, a home has neither.
   homeConfig =
@@ -213,6 +222,11 @@ in
         coreOff = builtins.toJSON coreOff;
         bareHome = builtins.toJSON bareHome;
         manifestVersion = herdr-core.manifest.version;
+        agentsDoc = roles.config.programs.karakuri.agentsDoc;
+        # home-manager throws a failed assertion's message as soon as the configuration is read.
+        noNameFails = builtins.toJSON (builtins.tryEval noName.activationPackage.drvPath).success;
+        noNameDoc = builtins.toJSON (builtins.tryEval noName.config.programs.karakuri.agentsDoc).success;
+        passAsFile = [ "agentsDoc" ];
       }
       ''
         [ "$written" = "$expected" ]
@@ -251,6 +265,34 @@ in
         [ "$(${hc} --version)" = "hc $manifestVersion" ]
         grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.trust-clone}/bin/trust-clone.sh
+
+        # Roles: every template in share/templates/, rendered for Alice; the critic bodies are equal and each body
+        # opens with Role: (hc trims the blank line after the frontmatter).
+        # `! grep` would not stop the build: set -e ignores a negated command.
+        absent() {
+          if grep -Rq -- "$1" "$2"; then
+            echo "unexpected $1 in $2" >&2
+            exit 1
+          fi
+        }
+        templates=${hmRoles}/home-files/.config/herdr-core/templates
+        [ "$(ls $templates)" = "$(ls ${src}/share/templates)" ]
+        for t in $templates/*.md; do
+          absent @user@ $t
+          [ "$(sed '1,/^---$/d' $t | grep -m1 -v '^$' | cut -c1-5)" = Role: ]
+        done
+        grep -q 'and Alice belong to the' $templates/critic-codex.md
+        [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
+        # The section: rendered, and written nowhere by the module.
+        [ "$(head -1 $agentsDocPath)" = '## karakuri' ]
+        grep -q 'when Alice asks for one' $agentsDocPath
+        absent @user@ $agentsDocPath
+        absent '## karakuri' ${hmRoles}/home-files/
+        # Off, or with only the name, nothing is written; roles without the name fail evaluation.
+        [ ! -e ${hm}/home-files/.config/herdr-core ]
+        [ "$(readlink -f ${hmNameOnly}/home-files)" = "$(readlink -f ${hm}/home-files)" ]
+        [ "$noNameFails" = false ]
+        [ "$noNameDoc" = false ]
         touch $out
       '';
 }

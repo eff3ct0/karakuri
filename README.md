@@ -24,6 +24,12 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 - **The declared herdr-core** (home-manager module, `programs.karakuri.core.enable`): upstream's own release binary,
   pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
   running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
+- **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `critic-codex` and `critic-claude`
+  in `~/.config/herdr-core/templates/`, which `hc templates` lists. A change's author starts its critic from the
+  other model vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one
+  JSON object, to a file.
+- **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
+  into its agents' instructions: what herdr-core and `hc` are, and the helpers an agent may start.
 - **Resource bounds** (NixOS module): settings for the user managers' `app.slice`, where herdr-core's terminals and
   rootless Docker run, and for the nix-daemon, whose builds run outside it.
 
@@ -75,7 +81,12 @@ The NixOS configuration:
     programs.karakuri = {
       enable = true;
       core.enable = true;
+      # The person the agents work for, as the templates and the section name them.
+      userName = "Alice";
+      roles.enable = true;
     };
+    # The section goes where the machine keeps its agents' instructions, for instance grove's:
+    # programs.grove.extraAgentsDoc = lib.mkAfter config.home-manager.users.<account>.programs.karakuri.agentsDoc;
   };
   # The declared core on every PATH too, so that the Herdr app's ssh line finds it first.
   environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core ];
