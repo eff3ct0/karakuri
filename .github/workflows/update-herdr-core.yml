@@ -1,0 +1,62 @@
+# Moves the declared herdr-core to herdr's latest release once a day (nix/herdr-core/update.sh, only forward) and pushes
+# it to main, with no pull request, only if `nix flake check` passes with it: the check builds the new core and runs
+# `karakuri fanout`'s test against it. A failure leaves the pin as it is.
+# It runs before the consuming configurations' own nightly input updates (01:00 UTC), which move a machine's `karakuri`
+# input only when the machine builds with it, so a release reaches the machine within a night or two. GitHub starts
+# scheduled runs late, hence the margin.
+name: update-herdr-core
+
+on:
+  schedule:
+    - cron: "0 22 * * *" # 22:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-herdr-core
+
+jobs:
+  update:
+    # main's own workflow only: a run started on another branch would push that branch's code to main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: cachix/install-nix-action@v31
+
+      # The commit message the script prints is kept for the push; nothing printed, nothing changed.
+      - name: Move the pin to the latest release
+        id: update
+        run: |
+          nix develop -c nix/herdr-core/update.sh > "$RUNNER_TEMP/message"
+          if git diff --quiet -- nix/herdr-core/manifest.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The gate: a step's `if` without a status function implies success(), so a failed check skips the push and the
+      # pin stays as it is.
+      - name: nix flake check
+        if: steps.update.outputs.changed == 'true'
+        run: nix flake check --print-build-logs
+
+      # `herdr-core <version>`, or `herdr-core <version> (protocol generation <n>)`, with the release's notes as the
+      # body; rebased onto main, which may have moved during the check, and retried.
+      - name: Push the bump
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -F "$RUNNER_TEMP/message" -- nix/herdr-core/manifest.json
+          for attempt in 1 2 3; do
+            git pull --rebase --quiet origin main && git push origin HEAD:main && exit 0
+            echo "attempt $attempt failed" >&2
+            sleep 5
+          done
+          exit 1
