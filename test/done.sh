@@ -232,7 +232,7 @@ check "says what it did" test "$out" = "sent to $orch
 its tab is out of the herdr-app document
 ending $worker: its session ends now"
 check "the orchestrator is told, with the ticket and the report" test "$(got "$orch")" = \
-	"$(as_got "$worker" "[from alpha/#2 widgets implementer] done https://github.com/acme/widgets/issues/2: pull request #9 open")"
+	"$(as_got "$worker" "[from alpha/#2 widgets implementer] https://github.com/acme/widgets/issues/2: done, pull request #9 open")"
 check "no refill" test "$(refills)" = ""
 check "its terminal is ended and removed" test "$(gone "$worker")" = gone
 check "its tab is gone from the document" test "$(tabs | grep -c tbW || true)" = 0
@@ -241,7 +241,7 @@ check "every other tab stays" test "$(tabs)" = "$(grep -v tbW <<<"$all_tabs")"
 echo "=== a tab that shows another terminal too"
 from "$split" "$T/wt"
 check "the orchestrator is told, with no report" test "$(got "$orch" | tail -n 1)" = \
-	"$(as_got "$split" "[from alpha/#4 split implementer] done https://github.com/acme/widgets/issues/4")"
+	"$(as_got "$split" "[from alpha/#4 split implementer] https://github.com/acme/widgets/issues/4: done")"
 check "its terminal is ended and removed" test "$(gone "$split")" = gone
 check "the tab stays, showing the other terminal alone" test "$(shows tbS)" = "[\"$side\"]"
 check "the other terminal lives" live "$side"
@@ -252,7 +252,7 @@ check "its terminal is ended and removed" test "$(gone "$inner")" = gone
 cat "$T/inner.out"
 check "it said where it went" grep -qxF "sent to $orch" "$T/inner.out"
 check "the orchestrator is told" test "$(got "$orch" | tail -n 1)" = \
-	"$(as_got "$inner" "[from alpha/#6 inner implementer] done https://github.com/acme/widgets/issues/6: from inside")"
+	"$(as_got "$inner" "[from alpha/#6 inner implementer] https://github.com/acme/widgets/issues/6: done, from inside")"
 check "its tab is gone from the document" test "$(tabs | grep -c tbI || true)" = 0
 # The terminals the core holds, finished ones too, once the helpers have removed themselves.
 left() {

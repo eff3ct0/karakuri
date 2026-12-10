@@ -54,7 +54,7 @@ a GitHub issue, read it before changing behaviour.
     (`[from <space>/<tab> <role>]`);
   - `karakuri done [<report>]`: its refusals (the `resources` role; anything uncommitted, or commits on no remote, in
     the git working tree it runs in) and exit codes, the labels it reads (`karakuri.role`, `karakuri.effort`,
-    `karakuri.ticket`), the message it sends through `karakuri msg orchestrator` (`done <ticket>: <report>`), the
+    `karakuri.ticket`), the message it sends through `karakuri msg orchestrator` (`<ticket>: done, <report>`), the
     refill it runs with none live (`karakuri fanout` with no arguments), and that it takes its terminal out of the
     `herdr-app` document and ends and removes it;
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and

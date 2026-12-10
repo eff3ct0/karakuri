@@ -24,7 +24,8 @@ usage() {
 The last step of an agent whose work is done: it tells the agent's orchestrator, then ends
 the agent's herdr terminal, which closes its tab and ends its session.
 
-  <report>   a line for the orchestrator, after "done" and the terminal's karakuri.ticket
+  <report>   a line for the orchestrator: it gets "<ticket>: done, <report>", the ticket
+             being this terminal's karakuri.ticket
 
 In order, stopping at the first that fails:
   1. refuses for the resources role, which never ends on its own;
@@ -105,7 +106,7 @@ fi
 if [[ $role == orchestrator ]]; then
 	echo "the orchestrator of its effort: nobody to tell, nothing to refill"
 else
-	text="done${ticket:+ $ticket}${report:+: $report}"
+	text="${ticket:+$ticket: }done${report:+, $report}"
 	set +e
 	KARAKURI_PROG="karakuri msg" "$libexec/msg.sh" orchestrator "$text"
 	status=$?

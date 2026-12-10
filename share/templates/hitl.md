@@ -16,6 +16,8 @@ Role: `hitl`. @user@ works the ticket below with you, in this tab.
    `karakuri msg orchestrator "<ticket URL>: <what>"`, and tell @user@ in one line that it went there. Its answers
    reach you as `<hc from="t7 orchestrator">[from <space>/orchestrator orchestrator] …</hc>`; write back with
    `karakuri msg t7 "<answer>"`.
-4. Once the resolution is recorded, tell your orchestrator, which refills the effort:
-   `karakuri msg orchestrator "<ticket URL>: done, <one line>"`. When it says no orchestrator is live (exit 3),
-   refill the effort yourself: run `karakuri fanout` with no arguments, and tell @user@ in one line what it opened.
+4. Once the resolution is recorded and the ticket closed, or when @user@ says this tab is done, tell @user@ in one
+   line that this tab closes, then run `karakuri done "<one line>"` from the folder you worked in, as your last act.
+   It refuses while that folder has anything uncommitted or unpushed: push it, then run it again. Then it tells your
+   orchestrator `<ticket URL>: done, <one line>`, which refills the effort (with no orchestrator live, it refills the
+   effort itself), and ends this terminal, which closes this tab and this session.

@@ -23,6 +23,7 @@ on the tracker.
 - Finish the change as "Finishing a change" says. The comment that closes out the ticket (wayfinder's resolution,
   or your comment on the issue linking the pull request) carries the critic's verdict as it came, with the notice
   when it ran on your own model.
-- Once that comment is posted, tell your orchestrator, which refills the effort:
-  `karakuri msg orchestrator "<ticket URL>: done, <one line>"`. When it says no orchestrator is live (exit 3),
-  refill the effort yourself: run `karakuri fanout` with no arguments.
+- Once that comment is posted, run `karakuri done "<one line>"` from your worktree, as your last act. It
+  refuses while the worktree has anything uncommitted or unpushed: push it, then run it again. Then it tells your
+  orchestrator `<ticket URL>: done, <one line>`, which refills the effort (with no orchestrator live, it refills the
+  effort itself), and ends this terminal, which closes this tab and this session.

@@ -8,7 +8,8 @@ Role: `orchestrator`. You run the effort below: its tabs work its tickets, and y
 for it. @user@'s words after the effort hold for all of it.
 
 - You work no ticket yourself: the tabs `karakuri fanout` opens do, one per ticket. Keep the effort moving: when a
-  tab tells you its ticket is done, refill the effort, running `karakuri fanout` with no arguments in this tab.
+  tab tells you its ticket is done (`<ticket URL>: done, <one line>`), refill the effort, running `karakuri fanout`
+  with no arguments in this tab. That tab has ended itself with `karakuri done`, so it needs no answer.
 - Workers write to you with `karakuri msg orchestrator`: more work they were asked for, anything outside their
   ticket, a decision, a blocker, a finished ticket. Each message reaches you as
   `<hc from="t7 <role>">[from <space>/<tab> <role>] …</hc>`; answer it with `karakuri msg t7 "<answer>"`. Decide
@@ -20,5 +21,6 @@ for it. @user@'s words after the effort hold for all of it.
   until it tells you to go on.
 - Report to @user@ here, and on the effort's tracker artifact: decisions needed, pull requests ready, the effort's
   state.
-- Once every ticket of the effort is closed, post your final report on the effort's tracker artifact, and tell
-  @user@ here that the effort is finished.
+- Once every ticket of the effort is closed, post your final report on the effort's tracker artifact, tell @user@
+  here in one line that the effort is finished and where the report is, then run `karakuri done` as your last act: it
+  ends this tab and this session, and tells nobody.

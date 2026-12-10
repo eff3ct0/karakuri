@@ -358,6 +358,7 @@ in
         grep -qF '${herdr-core}/bin' ${packages.karakuri.trust-clone}/bin/trust-clone.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.sessionLabel}/bin/session-label.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.msg}/bin/msg.sh
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.done}/bin/done.sh
 
         # Roles: every template in share/templates/, rendered for Alice; the critic bodies are equal and each body
         # opens with Role: (hc trims the blank line after the frontmatter).
@@ -385,11 +386,16 @@ in
         grep -qx 'command: karakuri trust-clone claude --dangerously-skip-permissions --model sonnet' $templates/resources.md
         grep -qx 'Role: `orchestrator`.*' $templates/orchestrator.md
         grep -qx 'Role: `resources`.*' $templates/resources.md
-        # The working roles tell their orchestrator, and refill the effort themselves only with none live.
+        # The working roles tell their orchestrator; their last act, and the orchestrator's, is karakuri done, which
+        # tells it and refills the effort with none live.
         for role in hitl researcher implementer; do
-          grep -qF 'karakuri msg orchestrator "<ticket URL>: done, <one line>"' $templates/$role.md
-          grep -q 'refill the effort yourself: run `karakuri fanout` with no arguments' $templates/$role.md
+          grep -qF 'karakuri msg orchestrator "<ticket URL>: <what>"' $templates/$role.md
+          grep -qF 'run `karakuri done "<one line>"` from ' $templates/$role.md
         done
+        grep -qF 'then run `karakuri done` as your last act' $templates/orchestrator.md
+        absent 'karakuri done' $templates/resources.md
+        grep -qF '`karakuri done ["<one line>"]`' $agentsDocPath
+        grep -qF '`hc kill <name>`, then `hc rm <name>`' $agentsDocPath
         [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
         # The section: rendered, and written nowhere by the module.
         [ "$(head -1 $agentsDocPath)" = '## karakuri' ]
