@@ -25,8 +25,18 @@ Running `karakuri fanout <effort>`: one tab per frontier ticket that has a role,
 effort's frontier holds by then, with the words the first spread was given.
 
 **Sweep**:
-What every run of `karakuri fanout` does first: the tabs of closed tickets whose agent has been idle or done for an
-hour end and leave the `herdr-app` document.
+What every run of `karakuri fanout` (and `karakuri resume`) does first: the tabs of closed tickets whose agent has
+been idle or done for an hour end and leave the `herdr-app` document, and so do recovery shells whose ticket is closed
+or no longer assigned to you, at once.
+
+**Recovery shell**:
+What herdr-core leaves in a kept terminal whose program is gone, after a restart of the core (a reboot) or a lost
+process: the terminal keeps its address, labels, folder and tab, and runs a bare shell where the agent was.
+
+**Resume**:
+Bringing a role tab's agent back into its recovery shell, on the Claude session it had (`karakuri resume`, and the
+first step of every `karakuri fanout` run for its effort). A tab that cannot come back is **stuck**: its ticket gets
+one comment and stays claimed, and its terminal the label `karakuri.stuck`.
 
 **Claim**:
 Assigning a ticket to oneself before its agent starts, so that a second run, by anyone, skips it. A ticket whose agent

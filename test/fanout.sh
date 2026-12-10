@@ -113,7 +113,11 @@ assign() {
   jq --arg url "$1" --argjson a "$2" 'map(if .html_url == $url then .assignees = $a else . end)' "$F" >"$F.new"
   mv "$F.new" "$F"
 }
-if [[ $1 == api && $2 =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)/sub_issues$ ]]; then
+if [[ "$1 $2 $3 $4" == "api user --jq .login" ]]; then
+  echo me
+elif [[ "$1 $2 $4 $6" == "issue comment -R --body" ]]; then
+  echo "commented on $5#$3" >>"$FANOUT_TEST/comments.log"
+elif [[ $1 == api && $2 =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)/sub_issues$ ]]; then
   if [[ -e $FANOUT_TEST/gh-fail ]]; then
     echo "gh: HTTP 502: Bad Gateway" >&2
     exit 1

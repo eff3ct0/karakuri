@@ -3,7 +3,8 @@
 # in the account's state folder (~/.local/state/agent-slots). With core.enable, the declared herdr-core too, started at
 # boot by the user unit herdr-core. Also the role templates (share/templates/) in herdr-core's templates folder, and the
 # `## karakuri` section of the agents' instructions (share/agents.md) for the machine to place, both naming the person
-# the agents work for as userName.
+# the agents work for as userName, as does the line `karakuri resume` types into a hitl tab it brings back. With
+# resume.enable, the user unit karakuri-resume, which runs `karakuri resume` at boot, after the herdr-core unit.
 self:
 {
   config,
@@ -18,11 +19,18 @@ let
   # zsh -c reads /etc/zshenv and ~/.zshenv: the core gets the variables an ssh login gives it, as when the Herdr app
   # starts it over ssh.
   inZsh = cmd: "${lib.getExe pkgs.zsh} -c ${lib.escapeShellArg "exec ${cmd}"}";
+  # The package as installed: with userName, the one whose resume line names the person, when the package takes the
+  # name (the flake's does).
+  karakuri =
+    if cfg.userName != null && cfg.package ? override then
+      cfg.package.override { inherit (cfg) userName; }
+    else
+      cfg.package;
   aliases = import ./aliases.nix;
   alias =
     name:
     pkgs.callPackage ./alias.nix {
-      karakuri = cfg.package;
+      inherit karakuri;
       inherit name;
       command = aliases.${name};
     };
@@ -49,7 +57,10 @@ in
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.karakuri;
       defaultText = lib.literalExpression "karakuri.packages.\${system}.karakuri";
-      description = "The karakuri package; the aliases run its subcommands.";
+      description = ''
+        The karakuri package; the aliases run its subcommands. With `userName` set, it is installed as
+        `package.override { userName = …; }`, when it has an `override`, as the flake's does.
+      '';
     };
 
     aliases = lib.mkOption {
@@ -82,8 +93,9 @@ in
       default = null;
       example = "Alice";
       description = ''
-        The name of the person the agents work for, as the role templates and `agentsDoc` call them. Needed by
-        `roles.enable` and `agentsDoc`; set alone, it writes nothing.
+        The name of the person the agents work for, as the role templates, `agentsDoc` and the line `karakuri resume`
+        types into a hitl tab it brings back call them. Needed by `roles.enable` and `agentsDoc`; set alone, it writes
+        nothing, and the package it installs has the name in that line.
       '';
     };
 
@@ -91,6 +103,12 @@ in
       karakuri's role templates in herdr-core's templates folder (`~/.config/herdr-core/templates/<role>.md`), which
       `hc templates` lists and `hc run` starts. Each template's command starts with `karakuri trust-clone`, so
       `karakuri` must be on the PATH herdr-core starts agents with, as `enable` puts it'';
+
+    resume.enable = lib.mkEnableOption ''
+      the user unit `karakuri-resume`, which runs `karakuri resume` at boot, right after the `herdr-core` unit of
+      `core.enable`: it brings back the agents of the role tabs a reboot left as bare shells. It waits for GitHub first,
+      so `gh` must be logged in for the account; and the line it types into each shell starts the role's command, so
+      `karakuri` must be on the PATH of the account's shells, as `enable` puts it'';
 
     agentsDoc = lib.mkOption {
       type = lib.types.str;
@@ -111,7 +129,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
-      home.packages = [ cfg.package ] ++ map alias cfg.aliases;
+      home.packages = [ karakuri ] ++ map alias cfg.aliases;
     })
     (lib.mkIf cfg.core.enable {
       home.packages = [ core ];
@@ -144,6 +162,29 @@ in
         }
       ];
       xdg.configFile = lib.mkIf (cfg.userName != null) templates;
+    })
+    (lib.mkIf cfg.resume.enable {
+      assertions = [
+        {
+          assertion = cfg.core.enable;
+          message = "programs.karakuri.resume.enable needs programs.karakuri.core.enable: its unit runs after the herdr-core unit, which that writes.";
+        }
+      ];
+      systemd.user.services.karakuri-resume = {
+        Unit = {
+          Description = "Bring back the agents of karakuri's role tabs after a restart";
+          After = [ "herdr-core.service" ];
+          Requires = [ "herdr-core.service" ];
+        };
+        Service = {
+          # Neither the boot nor a home-manager activation waits for it: it may wait up to 15 minutes for GitHub. No
+          # restart trigger: a new karakuri does not need it to run again.
+          Type = "exec";
+          # In zsh, as the herdr-core unit: the variables an ssh login gives, which gh and the core's shells see.
+          ExecStart = inZsh "${lib.getExe karakuri} resume";
+        };
+        Install.WantedBy = [ "default.target" ];
+      };
     })
   ];
 }

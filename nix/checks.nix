@@ -97,6 +97,49 @@ let
   coreOff = coreWritten (homeConfig [ homeModule ]);
   hmCore = homeWith { core.enable = true; };
 
+  # resume.enable: the unit karakuri-resume, exactly, running the package named for the person; unset, none; without
+  # core.enable, a failed assertion.
+  resumeWritten =
+    config:
+    lib.mapAttrs (_: lib.filterAttrs (_: v: v != [ ] && v != null)) (
+      config.systemd.user.services.karakuri-resume or { }
+    );
+  named = packages.karakuri.override { userName = "Alice"; };
+  resumeOn = resumeWritten (homeConfig [
+    homeModule
+    {
+      programs.karakuri = {
+        enable = true;
+        core.enable = true;
+        resume.enable = true;
+        userName = "Alice";
+      };
+    }
+  ]);
+  resumeExpected = {
+    Unit = {
+      Description = "Bring back the agents of karakuri's role tabs after a restart";
+      After = [ "herdr-core.service" ];
+      Requires = [ "herdr-core.service" ];
+    };
+    Service = {
+      Type = "exec";
+      ExecStart = [ (inZsh "${named}/bin/karakuri resume") ];
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+  resumeOff = resumeWritten (homeConfig [
+    homeModule
+    { programs.karakuri.core.enable = true; }
+  ]);
+  hmResume = homeWith {
+    core.enable = true;
+    resume.enable = true;
+  };
+  noCore = homeConfigWith { resume.enable = true; };
+  # A name that needs quoting reaches the resume line as it is.
+  quoted = packages.karakuri.override { userName = "O'Brien $HOME `x`"; };
+
   # The command and every alias in one bin/, as the tests run them.
   bin = pkgs.symlinkJoin {
     name = "karakuri-with-aliases";
@@ -226,6 +269,10 @@ in
         # home-manager throws a failed assertion's message as soon as the configuration is read.
         noNameFails = builtins.toJSON (builtins.tryEval noName.activationPackage.drvPath).success;
         noNameDoc = builtins.toJSON (builtins.tryEval noName.config.programs.karakuri.agentsDoc).success;
+        resumeOn = builtins.toJSON resumeOn;
+        resumeExpected = builtins.toJSON resumeExpected;
+        resumeOff = builtins.toJSON resumeOff;
+        noCoreFails = builtins.toJSON (builtins.tryEval noCore.activationPackage.drvPath).success;
         passAsFile = [ "agentsDoc" ];
       }
       ''
@@ -294,6 +341,7 @@ in
         grep -q 'when Alice asks for one' $agentsDocPath
         grep -qx '### Spreading prepared work' $agentsDocPath
         grep -qF 'hc ls --label karakuri.effort=<effort URL>' $agentsDocPath
+        grep -qF 'where its agent was** (a reboot, or a killed agent): run `karakuri resume`.' $agentsDocPath
         absent @user@ $agentsDocPath
         absent '## karakuri' ${hmRoles}/home-files/
         # Off, or with only the name, nothing is written; roles without the name fail evaluation.
@@ -301,6 +349,21 @@ in
         [ "$(readlink -f ${hmNameOnly}/home-files)" = "$(readlink -f ${hm}/home-files)" ]
         [ "$noNameFails" = false ]
         [ "$noNameDoc" = false ]
+
+        # resume.enable: the unit, exactly, wanted by default.target; unset, none; without core.enable, no home.
+        [ "$resumeOn" = "$resumeExpected" ]
+        [ "$resumeOff" = '{}' ]
+        grep -qx 'Type=exec' ${hmResume}/home-files/.config/systemd/user/karakuri-resume.service
+        [ -e ${hmResume}/home-files/.config/systemd/user/default.target.wants/karakuri-resume.service ]
+        [ ! -e ${hmCore}/home-files/.config/systemd/user/karakuri-resume.service ]
+        [ "$noCoreFails" = false ]
+        # The person's name in the resume line: the package's default, the name given, and one that needs quoting.
+        name() { bash -c "$(grep -m1 '^user_name=' "$1"); printf %s \"\$user_name\""; }
+        [ "$(name ${packages.karakuri.fanout}/bin/fanout.sh)" = 'the person you work for' ]
+        [ "$(name ${named.fanout}/bin/fanout.sh)" = Alice ]
+        [ "$(name ${quoted.fanout}/bin/fanout.sh)" = "O'Brien \$HOME \`x\`" ]
+        ${named}/bin/karakuri resume --help >resume.txt
+        grep -q '^Usage: karakuri resume' resume.txt
         touch $out
       '';
 }

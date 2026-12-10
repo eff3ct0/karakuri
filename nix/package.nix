@@ -12,6 +12,9 @@
   jq,
   herdr-core,
   util-linux,
+  # The person the agents work for, as a resumed hitl tab names them (@user@ in fanout.sh); home-manager's
+  # programs.karakuri.userName sets it.
+  userName ? "the person you work for",
 }:
 let
   # fanout runs the declared core (herdr-core/package.nix), the one a machine with programs.karakuri.core installs, so
@@ -25,7 +28,18 @@ let
       herdr-core
       util-linux # flock
     ];
-    text = builtins.readFile ../libexec/fanout.sh;
+    text = builtins.replaceStrings [ "@user@" ] [ (lib.escapeShellArg userName) ] (
+      builtins.readFile ../libexec/fanout.sh
+    );
+  };
+  # resume runs fanout.sh beside it in libexec/, after waiting for GitHub.
+  resume = writeShellApplication {
+    name = "resume.sh";
+    runtimeInputs = [
+      coreutils
+      gh
+    ];
+    text = builtins.readFile ../libexec/resume.sh;
   };
   slot = writeShellApplication {
     name = "slot.sh";
@@ -49,6 +63,7 @@ let
   };
   libexec = linkFarm "karakuri-libexec" {
     "fanout.sh" = lib.getExe fanout;
+    "resume.sh" = lib.getExe resume;
     "slot.sh" = lib.getExe slot;
     "trust-clone.sh" = lib.getExe trust-clone;
   };
@@ -61,9 +76,16 @@ in
 runCommand "karakuri"
   {
     nativeBuildInputs = [ makeWrapper ];
-    passthru = { inherit fanout slot trust-clone; };
+    passthru = {
+      inherit
+        fanout
+        resume
+        slot
+        trust-clone
+        ;
+    };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role, a shared slot semaphore, and starting agents past their trust dialog";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };
