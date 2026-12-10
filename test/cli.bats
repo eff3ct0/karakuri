@@ -11,7 +11,7 @@ setup() {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  fanout    "* && $output == *"  resume    "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
+	[[ $output == *"  fanout    "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 
@@ -55,6 +55,16 @@ setup() {
 	run "${karakuri[@]}" resume --bogus
 	[ "$status" -eq 1 ]
 	[ "$output" = "karakuri resume: unknown argument --bogus (see --help)" ]
+}
+
+@test "karakuri session-label: its help, and nothing outside a herdr terminal" {
+	run "${karakuri[@]}" session-label --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri session-label < <Claude Code hook input>" ]
+	# Never this run's own terminal, when it runs in one.
+	run env -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET "${karakuri[@]}" session-label <<<'{"hook_event_name": "SessionStart", "session_id": "s", "cwd": "/"}'
+	[ "$status" -eq 0 ]
+	[ -z "$output" ]
 }
 
 @test "karakuri slot and agent-slot: the usage under each name" {

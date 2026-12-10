@@ -51,6 +51,11 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 - **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
   into its agents' instructions: what herdr-core and `hc` are, when and how to spread prepared work with
   `karakuri fanout`, what to do after spreading and without herdr, and the helpers an agent may start.
+- **`karakuri session-label`**: a Claude Code hook that keeps each herdr terminal labelled with the Claude session
+  in its foreground (`karakuri.claude.session`, its folder, its bypass flag, whether a turn is in progress, and which
+  process runs it), and clears those labels when the person ends Claude (`/exit`, Ctrl-C or Ctrl-D). A terminal that
+  keeps them while that process is gone held a Claude that was lost to a reboot or a kill. It acts only for the
+  terminal's own interactive Claude, never starts a herdr-core, and never fails Claude. The NixOS module runs it.
 - **Resource bounds** (NixOS module): settings for the user managers' `app.slice`, where herdr-core's terminals and
   rootless Docker run, and for the nix-daemon, whose builds run outside it.
 
@@ -95,6 +100,9 @@ The NixOS configuration:
       };
     };
   };
+
+  # karakuri session-label on every Claude Code session, as /etc/claude-code/managed-settings.d/karakuri.json.
+  karakuri.claudeCode.sessionLabels.enable = true;
 
   # The account the agents run as: `karakuri`, and by default both aliases; the declared herdr-core, started at boot.
   home-manager.users.<account> = {

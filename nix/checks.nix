@@ -164,14 +164,14 @@ let
 
   # A machine with the module, and the settings each option writes.
   nixosWith =
-    settings:
+    karakuri:
     (nixpkgs.lib.nixosSystem {
       inherit (pkgs.stdenv.hostPlatform) system;
       modules = [
         nixosModule
         {
           system.stateVersion = "26.05";
-          karakuri.resources = settings;
+          inherit karakuri;
         }
       ];
     }).config;
@@ -191,24 +191,32 @@ let
         "MemoryMax"
       ]
     ) config.systemd.services.nix-daemon.serviceConfig;
+    # The Claude Code drop-in, as Claude Code reads it. The store path it names is compared as text: the check's script
+    # runs that package itself.
+    claudeCode = lib.mapNullable (text: builtins.fromJSON (builtins.unsafeDiscardStringContext text)) (
+      config.environment.etc."claude-code/managed-settings.d/karakuri.json".text or null
+    );
   };
   bare = nixosWith { };
   set = nixosWith {
-    appSlice = {
-      MemoryHigh = "3G";
-      MemoryMax = "4G";
-      CPUWeight = 40;
-      IOWeight = 30;
-    };
-    nixDaemon = {
-      maxJobs = 2;
-      cores = 3;
-      cpuSchedPolicy = "batch";
-      ioSchedClass = "best-effort";
-      ioSchedPriority = 6;
-      unit = {
-        CPUWeight = 20;
-        MemoryHigh = "1G";
+    claudeCode.sessionLabels.enable = true;
+    resources = {
+      appSlice = {
+        MemoryHigh = "3G";
+        MemoryMax = "4G";
+        CPUWeight = 40;
+        IOWeight = 30;
+      };
+      nixDaemon = {
+        maxJobs = 2;
+        cores = 3;
+        cpuSchedPolicy = "batch";
+        ioSchedClass = "best-effort";
+        ioSchedPriority = 6;
+        unit = {
+          CPUWeight = 20;
+          MemoryHigh = "1G";
+        };
       };
     };
   };
@@ -228,6 +236,26 @@ let
       CPUWeight = 20;
       MemoryHigh = "1G";
     };
+    # `karakuri session-label` on each of its five events, a list of one hook each.
+    claudeCode.hooks =
+      lib.genAttrs
+        [
+          "SessionEnd"
+          "SessionStart"
+          "Stop"
+          "StopFailure"
+          "UserPromptSubmit"
+        ]
+        (_: [
+          {
+            hooks = [
+              {
+                type = "command";
+                command = "${packages.karakuri}/bin/karakuri session-label";
+              }
+            ];
+          }
+        ]);
   };
   # Without settings, the module writes nothing: the machine is what it would be without it.
   without =
@@ -290,6 +318,9 @@ in
       ''
         [ "$written" = "$expected" ]
         [ "$bare" = "$without" ]
+        # The hook the drop-in names: outside a herdr terminal it does nothing, and exits 0.
+        ${packages.karakuri}/bin/karakuri session-label </dev/null >hook.txt 2>&1
+        [ ! -s hook.txt ]
         bin=${hm}/home-path/bin
         for name in karakuri herdr-fanout agent-slot; do
           [ -x "$bin/$name" ]
