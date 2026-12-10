@@ -8,8 +8,9 @@
 # The locked claude in the build sandbox: it starts. Claude Code (nixpkgs-unstable's, the release the machines that
 # follow karakuri's inputs run; 2.1.332 when this was written) starts in the Nix build sandbox with no network and no
 # login, inside a scratch herdr-core terminal, and reaches its trust dialog or its prompt within seconds: the dialog
-# comes before any network call, and herdr-core reports it as the status `blocked` (kind `permission`, "trust this
-# folder"), the prompt as `idle`. So the last cases run that claude: in a clone outside the root, which it stops at
+# comes before any network call. herdr-core reports the prompt as the status `idle`, and in 2.1.332 the dialog as
+# `blocked` (kind `permission`, "trust this folder"); 2.1.323 reports nothing while the dialog is up, so the test
+# then reads its title on the screen. So the last cases run that claude: in a clone outside the root, which it stops at
 # the dialog (the check can fail), and through trust-clone in a worktree of a clone under the root, where it meets no
 # dialog after the write and runs the session trust-clone labelled its terminal with. A Claude release that changes
 # how trust or sessions are kept fails this test when karakuri's lock moves to it. Machines that pin another release
@@ -276,25 +277,39 @@ check "and starts Claude without --session-id" test "$out" = "$(lines "$C" -x)"
 
 echo "=== the locked claude: $claude"
 printf '{"skipDangerousModePermissionPrompt":true}\n' >"$T/cfg/settings.json"
-# real <name> <dir>: the real claude through trust-clone in a new terminal; prints its address once it reports.
-real() {
-	local t
-	t=$(term "$1" "$2" "$claude" --dangerously-skip-permissions)
-	hc wait "$t" --timeout 60 --json >/dev/null || true
-	echo "$t"
+# real <name> <dir>: the real claude through trust-clone in a new terminal; prints its address.
+real() { term "$1" "$2" "$claude" --dangerously-skip-permissions; }
+# settle <terminal>: waits up to 60 s for Claude to reach its prompt or its trust dialog, and prints which: idle,
+# dialog, or what it reports otherwise. The dialog is the status blocked/permission; earlier releases (2.1.323) report
+# nothing while it is up, so then it is its title on the screen.
+settle() {
+	local st _
+	for _ in $(seq 120); do
+		st=$(hc get "$1" --json | jq -r '.status // {} | if .state == "blocked" and .kind == "permission" then "dialog" else .state // "" end')
+		case $st in idle | dialog) break ;; esac
+		if [[ -z $st ]] && hc read "$1" 2>/dev/null | grep -q 'Accessing workspace:'; then
+			st=dialog
+			break
+		fi
+		sleep 0.5
+	done
+	echo "${st:-nothing}"
 }
-status() { hc get "$1" --json | jq -c '.status | {state, kind}'; }
 
 fixture
 t=$(real untrusted "$O")
-check "outside the root it stops at the trust dialog" test "$(status "$t")" = '{"state":"blocked","kind":"permission"}'
+st=$(settle "$t")
+check "outside the root it stops at the trust dialog ($st)" test "$st" = dialog
+[[ $st == dialog ]] || hc read "$t" || true
 hc kill "$t" >/dev/null 2>&1 || true
 
 fixture
 t=$(real trusted "$WT")
+st=$(settle "$t")
 id=$(label "$t")
 pid=$(hc get "$t" --json | jq -r .pid)
-check "in a worktree of a clone under the root it meets no dialog" test "$(status "$t")" = '{"state":"idle","kind":null}'
+check "in a worktree of a clone under the root it meets no dialog ($st)" test "$st" = idle
+[[ $st == idle ]] || hc read "$t" || true
 check "the clone's entry is trusted" trusted
 check "its terminal is labelled with a new id" grep -Eq "$uuid" <<<"$id"
 check "and Claude runs that session" test "$(jq -r .sessionId "$T/cfg/sessions/$pid.json" 2>/dev/null)" = "${id:-no label}"
