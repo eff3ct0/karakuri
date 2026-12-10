@@ -45,7 +45,9 @@ next; each change implements a GitHub issue, read it before changing behaviour.
   `AGENT_SLOT_DIR=$(mktemp -d) ./karakuri.sh slot status`.
 - `nix build .#karakuri` builds the command; `nix build .#herdr-fanout .#agent-slot` the aliases; `nix build
   .#herdr-core` the declared core.
-- Bump the declared core: README.md, "The declared herdr-core".
+- Bump the declared core: `nix develop -c nix/herdr-core/update.sh`, which moves the pin only forward; README.md,
+  "The declared herdr-core". `.github/workflows/update-herdr-core.yml` runs it every night and pushes the bump,
+  `herdr-core <version>`, straight to `main` once `nix flake check` passes with it.
 
 ## Test
 
@@ -60,6 +62,8 @@ next; each change implements a GitHub issue, read it before changing behaviour.
     scratch folder.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
+  - `test/herdr-core-update.bats`: `nix/herdr-core/update.sh` against fake releases (`file://` URLs) and a copy of
+    the pin.
   - New behaviour gets a case there; a fake grows with any new `gh` or herdr-core call.
 - `nix flake check`: the suite against the built packages (`KARAKURI_BIN`), shellcheck, and both modules evaluated on
   sample machines (`nix/checks.nix`): each option writes its setting, with none set the machine is as without the

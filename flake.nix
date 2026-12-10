@@ -62,6 +62,7 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             bats
+            curl
             jq
             shellcheck
             util-linux
