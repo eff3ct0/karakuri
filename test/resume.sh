@@ -375,7 +375,7 @@ rm "$T/gh-down"
 echo "$out"
 check "fails" test "$status" = 1
 check "says it waited, then why it gave up" test "$out" = "karakuri resume: GitHub does not answer yet; trying again for up to 1 s
-karakuri resume: GitHub did not answer (gh api rate_limit) for 1 s; nothing resumed"
+karakuri resume: GitHub did not answer (gh api rate_limit) for 1 s; nothing resumed, only the own tabs' offers above"
 check "#11 is still a shell" test "$(rec 11 | jq -c '.argv | length')" = 1
 
 echo "=== a ticket that cannot be read"

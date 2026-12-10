@@ -74,15 +74,21 @@ done
 # The offers first: an own tab whose Claude was lost while idle gets its resume command on its prompt, which needs no
 # network, so that a person finds it there even when GitHub never answers. The resumes come after the wait, since they
 # need Claude's API and GitHub's answer stands for the network; that run offers again what this one could not.
-KARAKURI_PROG=$prog "${BASH_SOURCE[0]%/*}/fanout.sh" --own-offers "${args[@]}" ||
+offers="the own tabs' offers above"
+if ! KARAKURI_PROG=$prog "${BASH_SOURCE[0]%/*}/fanout.sh" --own-offers "${args[@]}"; then
 	echo "$prog: not every offer went through; the run after the wait for GitHub tries again" >&2
+	offers+=", though not every one went through"
+fi
 
 # GitHub next: whether each role tab's ticket is open and still assigned decides whether it comes back. At boot the
 # network may come up late, or not at all, so this retries for a while, then fails with the reason.
 deadline=$((SECONDS + wait_s))
 waited=false
 until gh api rate_limit >/dev/null 2>&1; do
-	((SECONDS < deadline)) || die "GitHub did not answer (gh api rate_limit) for $wait_s s; nothing resumed"
+	# What was done is the offers alone: the resumes, own tabs' and role tabs', wait for a run GitHub answers.
+	((SECONDS < deadline)) ||
+		die "GitHub did not answer (gh api rate_limit) for $wait_s s; nothing resumed, only $offers"
+
 	$waited || echo "$prog: GitHub does not answer yet; trying again for up to $wait_s s" >&2
 	waited=true
 	left=$((deadline - SECONDS))

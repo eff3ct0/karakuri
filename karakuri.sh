@@ -16,7 +16,8 @@ Usage: karakuri <command> [arguments]
 
 Commands:
   fanout         spreads an effort's prepared work: one herdr tab per ticket, each running its role
-  resume         brings back the agents of role tabs left as bare shells by a reboot or a killed agent
+  resume         brings back the agents of role tabs left as bare shells by a reboot or a killed agent,
+                 and the Claude sessions of your own tabs: resumed if lost at work, offered if idle
   session-label  the Claude Code hook that labels a herdr terminal with the Claude session it runs
   slot           the shared semaphore agents take before a heavy job
   trust-clone    start an agent past its trust dialog, on a pinned session
