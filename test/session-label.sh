@@ -16,7 +16,7 @@ mkdir -p "$T"/{run,config,state,data,home,bin,work}
 chmod 700 "$T/run"
 E=(env -i HOME="$T/home" PATH="$T/bin:$PATH" SHELL="$(command -v bash)" TERM=dumb
 XDG_RUNTIME_DIR="$T/run" XDG_CONFIG_HOME="$T/config" XDG_STATE_HOME="$T/state" XDG_DATA_HOME="$T/data"
-HC_SESSION=labeltest LABEL_TEST="$T" KARAKURI_HOOK="${hook[*]}")
+HC_SESSION=labeltest STANDIN_DIR="$T" KARAKURI_HOOK="${hook[*]}")
 # kcov, when it measures this test's coverage, reads the trace of the scripts bash runs from a pipe that the core's
 # terminals do not inherit: the stand-in has the hook write its trace into a file, which goes into that pipe at the end.
 trace_fd=""
@@ -46,77 +46,9 @@ check() {
 	fi
 }
 
-# The stand-in Claude Code. Interactive (a tty, no -p), it runs SessionStart, then one event per line typed into it:
-# `turn` (UserPromptSubmit), `stop` (Stop), `fail` (StopFailure), `clear` (SessionEnd clear, then SessionStart clear
-# with a new session), `child` (a stand-in started with no tty, as a Bash tool starts `claude -p`) and `/exit`
-# (SessionEnd prompt_input_exit). A SIGTERM or SIGHUP (a kill, or a stop of the core) ends it with SessionEnd other.
-# In print mode (-p) or with no tty, it runs one turn and ends with
-# SessionEnd other. Each hook gets its input on stdin and CLAUDE_PID, as Claude Code gives them, and CLAUDE_CODE_ENTRYPOINT
-# (sdk-cli in print mode). It writes its pid and session into claude-<terminal>, and each hook run and its exit code
-# into hooks-<terminal>.
-cat >"$T/bin/claude" <<'EOF'
-#!/usr/bin/env bash
-set +x
-print=""
-session=$(</proc/sys/kernel/random/uuid)
-while (($#)); do
-  case $1 in
-    -p) print=1 ;;
-    --resume) session=$2; shift ;;
-  esac
-  shift
-done
-[[ -t 0 ]] || print=${print:-notty}
-entry=cli
-[[ $print != 1 ]] || entry=sdk-cli
-read -r -a hook <<<"$KARAKURI_HOOK"
-run_hook() { # <event> [<reason>]
-  local input rc
-  input=$(jq -cn --arg e "$1" --arg s "$session" --arg cwd "$PWD" --arg r "${2:-}" \
-    '{hook_event_name: $e, session_id: $s, cwd: $cwd} + (if $r == "" then {} else {reason: $r} end)')
-  if [[ -n ${HOOK_BASH_ENV:-} ]]; then
-    CLAUDE_PID=$$ CLAUDE_CODE_ENTRYPOINT=$entry BASH_ENV=$HOOK_BASH_ENV BASH_XTRACEFD=9 KCOV_BASH_XTRACEFD=9 \
-      ${HOOK_DEBUG_TRAP:+KCOV_BASH_USE_DEBUG_TRAP=1} "${hook[@]}" <<<"$input" 9>>"$LABEL_TEST/trace" 2>>"$LABEL_TEST/stderr"
-  else
-    CLAUDE_PID=$$ CLAUDE_CODE_ENTRYPOINT=$entry "${hook[@]}" <<<"$input" 2>>"$LABEL_TEST/stderr"
-  fi
-  rc=$?
-  echo "$1 ${2:--} $rc ${print:-tty} $session" >>"$LABEL_TEST/hooks-$HC_TERMINAL_ID"
-}
-start() {
-  echo "$$ $session" >"$LABEL_TEST/claude-$HC_TERMINAL_ID"
-  run_hook SessionStart
-}
-if [[ -n $print ]]; then
-  start
-  run_hook UserPromptSubmit
-  run_hook Stop
-  run_hook SessionEnd other
-  exit 0
-fi
-trap 'run_hook SessionEnd other; exit 143' TERM
-trap 'run_hook SessionEnd other; exit 129' HUP
-start
-while read -r line; do
-  case $line in
-    turn) run_hook UserPromptSubmit ;;
-    stop) run_hook Stop ;;
-    fail) run_hook StopFailure ;;
-    clear)
-      run_hook SessionEnd clear
-      session=$(</proc/sys/kernel/random/uuid)
-      start
-      ;;
-    child) setsid -w "$0" --resume "child-of-$session" </dev/null >/dev/null 2>&1 ;;
-    /exit)
-      run_hook SessionEnd prompt_input_exit
-      exit 0
-      ;;
-  esac
-done
-EOF
-# Its shebang names the bash that runs this test: /usr/bin/env is not in the Nix build sandbox.
-sed -i "1s|.*|#!$(command -v bash)|" "$T/bin/claude"
+# The stand-in Claude Code (standin-claude.sh, beside this file), as `claude`. Its shebang names the bash that runs
+# this test: /usr/bin/env is not in the Nix build sandbox.
+sed "1s|.*|#!$(command -v bash)|" "${BASH_SOURCE[0]%/*}/standin-claude.sh" >"$T/bin/claude"
 chmod +x "$T/bin/claude"
 
 hc() { "${E[@]}" "$core" "$@"; }

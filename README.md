@@ -14,8 +14,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   arguments from one of the effort's tabs it refills the effort, and it writes the space and the named tabs into
   herdr-core's `herdr-app` document, so the Herdr app shows them without doing anything. `researcher` and
   `implementer` start only while fewer than `--max-working` agents are working, no role opens past the
-  `--max-agents` sessions alive, and every run first sweeps the tabs of closed tickets whose agent has been quiet for
-  an hour, then resumes its effort's lost agents as `karakuri resume` does. `karakuri fanout --help` has the rest.
+  `--max-agents` sessions alive, and every run first brings back the lost Claude sessions of your own tabs, then sweeps
+  the tabs of closed tickets whose agent has been quiet for an hour, then resumes its effort's lost agents as
+  `karakuri resume` does. `karakuri fanout --help` has the rest.
 - **`karakuri resume`**: brings back the agents of the role tabs that a reboot (a restart of herdr-core) or a killed
   agent left as a bare shell, in every effort. It types the role's own command with `--resume <session>` (the
   session `karakuri trust-clone` pinned and labelled) and one line saying what happened into that shell, so the tab,
@@ -25,7 +26,11 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   a folder that is gone, an agent that exits at once or sits silent at a screen) gets the label
   `karakuri.stuck=<cause>` and one comment on its ticket (a comment GitHub refuses is posted by a later run), and its
   ticket stays claimed for you to decide. It waits up to 15 minutes for GitHub
-  first. `karakuri resume --help` has the rest.
+  first. Before that wait, and again after it, it brings back the Claude sessions of your own tabs (the tabs you
+  opened), which `karakuri session-label` labels: one lost while idle is only offered, its resume command left on its
+  zsh prompt for your Enter, so that no idle Claude starts again on its own; after the wait, one lost during a turn is
+  resumed in its shell, told what happened, at most once per boot. One that cannot come back is labelled
+  `karakuri.claude.stuck=<cause>` and offered, never tried again. `karakuri resume --help` has the rest.
 - **`karakuri slot run [-l <label>] -- <cmd>`**: waits for one of the machine's slots and runs a heavy job holding
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the

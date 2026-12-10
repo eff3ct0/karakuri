@@ -13,7 +13,7 @@ in
 
   # What the bats suite (test/) runs: the declared herdr-core for `karakuri fanout`'s and `karakuri trust-clone`'s
   # tests, as in the flake's checks; Claude Code (unfree) for trust-clone's, from devenv's nixpkgs; git and jq; and
-  # flock and uuidgen.
+  # flock and uuidgen; zsh, the own tabs' shell in the own-tab pass's test.
   packages = [
     (pkgs.callPackage ./nix/herdr-core/package.nix { })
     (import inputs.nixpkgs {
@@ -23,5 +23,6 @@ in
     pkgs.git
     pkgs.jq
     pkgs.util-linux
+    pkgs.zsh
   ];
 }

@@ -44,8 +44,9 @@ each ticket claimed before its role starts on it.
 - **Results come through the tracker**: resolution comments, closed tickets, pushed branches, pull requests. The
   tabs need nothing from you, and each refills the effort when its ticket is done.
 - **How an effort is going**: its tracker, and `hc ls --label karakuri.effort=<effort URL>`.
-- **A role tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.
-  It brings back what it can, and comments on each ticket it cannot.
+- **A tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.
+  It brings back role tabs and the Claude sessions of @user@'s own tabs that were at work, leaves on an idle one's
+  prompt the command that resumes it, comments on each ticket it cannot bring back, and lists the rest in its report.
 - **Stopping an effort** is closing its space in the app, which @user@ does.
 
 ### Without herdr

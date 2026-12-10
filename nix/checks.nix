@@ -278,6 +278,7 @@ in
           jq
           shellcheck
           util-linux
+          zsh
           herdr-core
           claude-code
         ];
@@ -355,6 +356,7 @@ in
         [ "$(${hc} --version)" = "hc $manifestVersion" ]
         grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.trust-clone}/bin/trust-clone.sh
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.sessionLabel}/bin/session-label.sh
 
         # Roles: every template in share/templates/, rendered for Alice; the critic bodies are equal and each body
         # opens with Role: (hc trims the blank line after the frontmatter).
@@ -385,6 +387,8 @@ in
         grep -qx '### Spreading prepared work' $agentsDocPath
         grep -qF 'hc ls --label karakuri.effort=<effort URL>' $agentsDocPath
         grep -qF 'where its agent was** (a reboot, or a killed agent): run `karakuri resume`.' $agentsDocPath
+        grep -qxFe '- **A tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.' $agentsDocPath
+        grep -qxF "  It brings back role tabs and the Claude sessions of Alice's own tabs that were at work, leaves on an idle one's" $agentsDocPath
         absent @user@ $agentsDocPath
         absent '## karakuri' ${hmRoles}/home-files/
         # Off, or with only the name, nothing is written; roles without the name fail evaluation.

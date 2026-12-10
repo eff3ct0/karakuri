@@ -82,6 +82,7 @@
             jq
             shellcheck
             util-linux
+            zsh
             nixfmt
             self.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
             (claudeCode pkgs.stdenv.hostPlatform.system)
