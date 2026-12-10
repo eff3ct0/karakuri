@@ -466,7 +466,12 @@ own_stuck() {
 		own_offer "$t" "$rec" "$where" "cannot come back, $cause"
 		return 0
 	fi
-	hc label "$t" "karakuri.claude.stuck=$cause" >/dev/null 2>&1 || failed=1
+	# The mark first: a tab is offered only once it is marked, so that no later run resumes it.
+	if ! hc label "$t" "karakuri.claude.stuck=$cause" >/dev/null 2>&1; then
+		echo "$where: cannot come back, $cause; cannot mark it stuck, the next run tries again" >&2
+		failed=1
+		return 0
+	fi
 	own_offer "$t" "$rec" "$where" "cannot come back, $cause; never tried again"
 }
 
@@ -523,8 +528,14 @@ own_tabs() {
 			fi
 			# karakuri.claude.turn=resuming until the resumed Claude's own hook says otherwise; herdr.seen=0 has the app
 			# flag the tab when the resumed turn ends.
-			hc label "$t" herdr.seen=0 karakuri.claude.turn=resuming "karakuri.claude.resumed=$boot_id/$session" \
-				>/dev/null 2>&1 || true
+			# The once-per-boot mark first: nothing is typed unless it holds, so that a failure later in this run, or
+			# a loss of the resumed Claude, never brings a second resume in this boot.
+			if ! hc label "$t" herdr.seen=0 karakuri.claude.turn=resuming "karakuri.claude.resumed=$boot_id/$session" \
+				>/dev/null 2>&1; then
+				echo "$where: its Claude was lost while working; cannot mark its resume, the next run tries again" >&2
+				failed=1
+				continue
+			fi
 			outcome=pending
 			if hc send "$t" " $(own_command "$rec" "$(message own)")" >/dev/null 2>&1; then
 				# Up only on a status of Claude's own: the foreground proves nothing.
