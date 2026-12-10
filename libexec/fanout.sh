@@ -66,9 +66,20 @@ terminals without that label are never touched.
 EOF
 }
 
+# Stops the run. Once the sweep has removed terminals, their tabs still leave the document first.
 die() {
 	echo "$prog: $*" >&2
+	drop_swept
 	exit 1
+}
+
+# The write a run that stops early after the sweep still owes the document: the swept tabs out (write_doc, below).
+swept_pending=false
+drop_swept() {
+	local why
+	$swept_pending || return 0
+	swept_pending=false
+	why=$(write_doc) || echo "$prog: cannot drop the swept tabs from the herdr-app document: $why" >&2
 }
 
 space_name=""
@@ -282,6 +293,9 @@ for t in "${addresses[@]}"; do
 		echo "$t: cannot sweep it, $ticket is closed" >&2
 	fi
 done
+# The swept terminals are gone, so no later run finds their tabs: whatever exit this run takes from here, the next
+# document write drops them, in finish, or in drop_swept when the run stops early.
+[[ $swept == '[]' ]] || swept_pending=true
 
 # Puts the new tabs into the document and drops the swept ones, in one versioned write. The app may have written it
 # meanwhile, even adding the labelled terminals itself under unnamed tabs: then only the names change. Prints nothing;
@@ -328,6 +342,7 @@ write_doc() {
 failed=0
 finish() {
 	local why t
+	swept_pending=false
 	if [[ $tabs != '[]' || $swept != '[]' ]] && ! $dry_run; then
 		if ! why=$(write_doc); then
 			while IFS=$'\t' read -r t number issue_repo; do

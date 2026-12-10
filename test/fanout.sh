@@ -529,6 +529,28 @@ check "its tab left the document, the rest stayed" \
 	test "$(doc | jq -c '[.value.spaces[] | select(.id == "spsweep") | .tabs[].name]')" = '["kept"]'
 check "the seed space is unchanged" test "$(doc | jq -c '.value.spaces[] | select(.id == "spseed")')" = "$seeded"
 
+echo "=== the sweep, in a run that stops early"
+# A run that sweeps and then stops on an error (here: a new effort without --space) still drops the swept tabs.
+late=$(quiet fakeagent --label "karakuri.ticket=$w/3")
+touch "$T/old-$late"
+sleep 1
+d=$(doc)
+jq -c --arg t "$late" '{jsonrpc: "2.0", id: 1, method: "doc.set", params: {name: "herdr-app", version: .version,
+  value: (.value | .spaces |= map(if .id == "spsweep" then .tabs += [{id: "tbl", name: "late", root: {type: "row",
+    id: "tbl", children: [{type: "block", id: "pl", content: {terminal: $t}}]}}] else . end))}}' <<<"$d" | hc connect >/dev/null
+jq 'map(if .number == 21 then .assignees = [] else . end)' "$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"
+set +e
+out=$(run acme/widgets#20 2>&1)
+status=$?
+set -e
+echo "$out"
+check "the run stops" test "$status" = 1
+check "on the missing --space" grep -qxF "karakuri fanout: $w/20 has no space yet: pass --space <name>" <<<"$out"
+check "the quiet one is swept" test "$(hc get "$late" --json 2>/dev/null | jq -r .state)" = ""
+check "and its tab left the document all the same" \
+	test "$(doc | jq -c '[.value.spaces[] | select(.id == "spsweep") | .tabs[].name]')" = '["kept"]'
+claim_all
+
 echo "=== the lock"
 flock "$T/run/karakuri-fanout.lock" sleep 2 &
 sleep 0.5
