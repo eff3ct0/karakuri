@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # Only for the tests: Claude Code, whose recent releases nixos-26.05 lacks.
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Only for the module checks; consumers bring their own home-manager.
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
@@ -14,6 +16,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-unstable,
       home-manager,
     }:
     let
@@ -23,6 +26,14 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      # Only for the tests: Claude Code, unfree, the release nixpkgs-unstable locks, which trust-clone's test runs.
+      # Machines that take karakuri's nixpkgs-unstable from their own run the same release.
+      claudeCode =
+        system:
+        (import nixpkgs-unstable {
+          inherit system;
+          config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "claude-code";
+        }).claude-code;
     in
     {
       # karakuri, each alias (nix/aliases.nix) as a package of its own, and the declared herdr-core.
@@ -49,9 +60,13 @@
 
       checks = forAllSystems (
         pkgs:
+        let
+          inherit (pkgs.stdenv.hostPlatform) system;
+        in
         import ./nix/checks.nix {
           inherit pkgs nixpkgs home-manager;
-          packages = self.packages.${pkgs.stdenv.hostPlatform.system};
+          claude-code = claudeCode system;
+          packages = self.packages.${system};
           nixosModule = self.nixosModules.default;
           homeModule = self.homeManagerModules.default;
           src = ./.;
@@ -62,11 +77,13 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             bats
+            git
             jq
             shellcheck
             util-linux
             nixfmt
             self.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
+            (claudeCode pkgs.stdenv.hostPlatform.system)
           ];
         };
       });

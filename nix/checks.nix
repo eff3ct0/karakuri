@@ -4,6 +4,7 @@
   pkgs,
   nixpkgs,
   home-manager,
+  claude-code,
   packages,
   nixosModule,
   homeModule,
@@ -181,10 +182,12 @@ in
           bats
           coreutils
           findutils
+          git
           jq
           shellcheck
           util-linux
           herdr-core
+          claude-code
         ];
         KARAKURI_BIN = "${bin}/bin";
       }
@@ -247,6 +250,7 @@ in
         # The declared core is the release its manifest names, and the command runs it.
         [ "$(${hc} --version)" = "hc $manifestVersion" ]
         grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.trust-clone}/bin/trust-clone.sh
         touch $out
       '';
 }

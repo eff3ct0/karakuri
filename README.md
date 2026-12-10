@@ -14,6 +14,13 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the
   machine may change while jobs run.
+- **`karakuri trust-clone <agent command…>`**: starts an agent past its trust dialog. In a clone
+  `~/git/<owner>/<repo>`, or one of its worktrees, it trusts the clone for `claude` (merging the clone's
+  `hasTrustDialogAccepted` into Claude Code's global file, under Claude's own lock) or for `codex` (a `-c` table on its
+  command line), then `exec`s the command. In a herdr-core terminal, a new Claude session gets an id of its own, which
+  labels the terminal (`karakuri.claude.session`) so the session can be resumed. `KARAKURI_GIT_ROOT` moves the root;
+  `karakuri trust-clone --help` has the rest. A clone is trusted the first time an agent starts there through it,
+  without anyone reviewing its `.claude/` settings, hooks or MCP servers: it is meant for clones of your own work.
 - **The declared herdr-core** (home-manager module, `programs.karakuri.core.enable`): upstream's own release binary,
   pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
   running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
@@ -82,7 +89,7 @@ environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatfo
 ```
 
 `karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings
-herdr-core: `karakuri fanout` runs the declared core, whether or not `core.enable` is set.
+herdr-core: `karakuri fanout` and `karakuri trust-clone` run the declared core, whether or not `core.enable` is set.
 
 ## The declared herdr-core
 

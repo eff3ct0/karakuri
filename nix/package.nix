@@ -8,6 +8,7 @@
   writeShellApplication,
   coreutils,
   gh,
+  git,
   jq,
   herdr-core,
   util-linux,
@@ -33,9 +34,22 @@ let
     ];
     text = builtins.readFile ../libexec/slot.sh;
   };
+  # trust-clone labels its terminal through the declared core too.
+  trust-clone = writeShellApplication {
+    name = "trust-clone.sh";
+    runtimeInputs = [
+      coreutils
+      git
+      jq
+      herdr-core
+      util-linux # uuidgen
+    ];
+    text = builtins.readFile ../libexec/trust-clone.sh;
+  };
   libexec = linkFarm "karakuri-libexec" {
     "fanout.sh" = lib.getExe fanout;
     "slot.sh" = lib.getExe slot;
+    "trust-clone.sh" = lib.getExe trust-clone;
   };
   karakuri = writeShellApplication {
     name = "karakuri";
@@ -46,9 +60,9 @@ in
 runCommand "karakuri"
   {
     nativeBuildInputs = [ makeWrapper ];
-    passthru = { inherit fanout slot; };
+    passthru = { inherit fanout slot trust-clone; };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs, and a shared slot semaphore";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };
