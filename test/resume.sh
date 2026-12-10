@@ -425,6 +425,16 @@ echo "${t[r]}" >"$T/send-fail"
 jq --arg w "$w" '. + [{number: 52, html_url: "\($w)/52", title: "Ticket 52", state: "open", assignees: [],
   labels: [{name: "needs-triage"}], issue_dependencies_summary: {blocked_by: 0}, parent: "\($w)/1"}]' \
 	"$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"
+# A dry run first: it would resume both, so it announces no second one either.
+out=$(fanout --dry-run --cwd "$T/work" acme/widgets#1 2>&1 || true)
+echo "$out"
+check "dry run: would resume the orchestrator" grep -qxF "work / #o1 (${t[o1]}): would resume orchestrator on its session $(rec o1 | jq -r '.labels["karakuri.claude.session"]'): $w/1" <<<"$out"
+check "dry run: would resume the resources agent" grep -qxF "work / #r (${t[r]}): would resume resources on its session $(rec r | jq -r '.labels["karakuri.claude.session"]')" <<<"$out"
+check "dry run: no second orchestrator announced" grep -qxF "orchestrator: work / #o1 (${t[o1]}), would be resumed; none started" <<<"$out"
+check "dry run: no second resources agent announced" grep -qxF "resources: work / #r (${t[r]}), would be resumed; none started" <<<"$out"
+check "dry run: would start neither" test "$(grep -c ': would start it in ' <<<"$out")" = 0
+check "dry run: still one orchestrator and one resources agent" \
+	test "$(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/1" | jq '.terminals | length') $(hc ls --json --label karakuri.role=resources | jq '.terminals | length')" = "1 1"
 out=$(fanout --cwd "$T/work" acme/widgets#1 2>&1 || true)
 echo "$out"
 check "the orchestrator is pending" grep -qxF "work / #o1 (${t[o1]}): still a bare shell 2 s after the resume was typed; the next run tries again: $w/1" <<<"$out"

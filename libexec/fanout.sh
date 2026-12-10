@@ -117,7 +117,8 @@ tab orchestrator of its space, when no live agent carries karakuri.role=orchestr
 effort's karakuri.effort; and the machine's resources agent, in a tab resources of the space
 karakuri, when no live agent carries karakuri.role=resources. Live means a live terminal whose
 agent reports a status. Neither starts while the one this run resumed is still a bare shell or
-did not take the resume: the next run types it again. Both start in the effort's clone (--cwd), from the herdr-core templates
+did not take the resume: the next run types it again; nor does --dry-run announce one while it
+would resume one. Both start in the effort's clone (--cwd), from the herdr-core templates
 orchestrator and resources; the orchestrator gets the effort and the --prompt words as its task.
 EOF
 }
@@ -842,8 +843,8 @@ wanted_back() {
 # and the resources agent without limit, the others while fewer than --max-working agents work, counting those
 # resumed here. Each comes back in the terminal it had: the role's own
 # command with --resume <session>, exec'ed in the shell's place, so that the tab closes when the agent exits.
-# An orchestrator or a resources agent whose resume was typed or tried but has not come up yet stays in held, by role:
-# the run starts no second one beside it.
+# An orchestrator or a resources agent whose resume was typed or tried but has not come up yet, or that a dry run would
+# resume, stays in held, by role: the run starts (or announces) no second one beside it.
 resumed=0
 resumed_outside=0
 declare -A held=()
@@ -930,6 +931,7 @@ resume_tabs() {
 		if $dry_run; then
 			echo "$where: would resume $role on its session $session${ticket:+: $ticket}"
 			! $capped || afk=$((afk + 1))
+			[[ $role != orchestrator && $role != resources ]] || held[$role]=$t
 			continue
 		fi
 		# The shell must be in front before it can take the line: a restarted core starts it after the record.
@@ -1106,7 +1108,11 @@ found=$(live_agent karakuri.role=orchestrator "karakuri.effort=$effort_url") || 
 if [[ -n $found ]]; then
 	echo "orchestrator: $(where_of "$found"), live"
 elif [[ -n ${held[orchestrator]:-} ]]; then
-	echo "orchestrator: $(where_of "${held[orchestrator]}"), resumed, not up yet"
+	if $dry_run; then
+		echo "orchestrator: $(where_of "${held[orchestrator]}"), would be resumed; none started"
+	else
+		echo "orchestrator: $(where_of "${held[orchestrator]}"), resumed, not up yet"
+	fi
 else
 	standing=${prompt//\{map\}/$effort_url}
 	standing=${standing//\{url\}/$effort_url}
@@ -1121,7 +1127,11 @@ found=$(live_agent karakuri.role=resources) || die "cannot list the terminals of
 if [[ -n $found ]]; then
 	echo "resources: $(where_of "$found"), live"
 elif [[ -n ${held[resources]:-} ]]; then
-	echo "resources: $(where_of "${held[resources]}"), resumed, not up yet"
+	if $dry_run; then
+		echo "resources: $(where_of "${held[resources]}"), would be resumed; none started"
+	else
+		echo "resources: $(where_of "${held[resources]}"), resumed, not up yet"
+	fi
 else
 	# The space karakuri, made when the document has none.
 	kspace=$(jq -r '[(.value.spaces // [])[] | select(.name == "karakuri") | .id][0] // empty' <<<"$doc")
