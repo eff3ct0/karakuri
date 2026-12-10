@@ -324,5 +324,18 @@ subs_unclaim
 out=$("${E[@]}" bash "$fanout" acme/widgets#1 2>&1 || true)
 check "outside herdr without --space asks for one" grep -q 'not in a herdr tab: pass --space' <<<"$out"
 
+echo "=== no herdr-core on the PATH"
+# The package puts the declared core on the PATH; there is no other place to look, ~/.local/bin included.
+mkdir -p "$T/nocore" "$T/home/.local/bin"
+ln -s "$T/bin/herdr-core" "$T/home/.local/bin/herdr-core"
+lines=$(wc -l <"$T/gh.log")
+set +e
+out=$("${E[@]}" PATH="$T/nocore" "$(command -v bash)" "$fanout" --space work acme/widgets#1 2>&1)
+status=$?
+set -e
+check "it stops" test "$status" = 1
+check "says the core is not on the PATH" grep -qx 'karakuri fanout: herdr-core not found on PATH' <<<"$out"
+check "claims nothing" test "$(tail -n +"$((lines + 1))" "$T/gh.log" | grep -c 'issue edit' || true)" = 0
+
 echo "=== $fails failure(s)"
 ((fails == 0))

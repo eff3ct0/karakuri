@@ -9,16 +9,19 @@
   coreutils,
   gh,
   jq,
+  herdr-core,
   util-linux,
 }:
 let
-  # herdr-core and grove are not here: fanout takes the core on the PATH, and grove from the user's PATH.
+  # fanout runs the declared core (herdr-core/package.nix), the one a machine with programs.karakuri.core installs, so
+  # the script and its test run the same binary. grove is not here: fanout takes it from the user's PATH.
   fanout = writeShellApplication {
     name = "fanout.sh";
     runtimeInputs = [
       coreutils
       gh
       jq
+      herdr-core
     ];
     text = builtins.readFile ../libexec/fanout.sh;
   };

@@ -14,6 +14,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the
   machine may change while jobs run.
+- **The declared herdr-core** (home-manager module, `programs.karakuri.core.enable`): upstream's own release binary,
+  pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
+  running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
 - **Resource bounds** (NixOS module): settings for the user managers' `app.slice`, where herdr-core's terminals and
   rootless Docker run, and for the nix-daemon, whose builds run outside it.
 
@@ -25,7 +28,6 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 inputs.karakuri = {
   url = "github:eff3ct0/karakuri";
   inputs.nixpkgs.follows = "nixpkgs";
-  inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
   inputs.home-manager.follows = "home-manager";
 };
 ```
@@ -33,7 +35,7 @@ inputs.karakuri = {
 The NixOS configuration:
 
 ```nix
-{ inputs, ... }:
+{ inputs, pkgs, ... }:
 {
   imports = [ inputs.karakuri.nixosModules.default ];
 
@@ -59,11 +61,16 @@ The NixOS configuration:
     };
   };
 
-  # The account the agents run as: `karakuri`, and by default both aliases.
+  # The account the agents run as: `karakuri`, and by default both aliases; the declared herdr-core, started at boot.
   home-manager.users.<account> = {
     imports = [ inputs.karakuri.homeManagerModules.default ];
-    programs.karakuri.enable = true;
+    programs.karakuri = {
+      enable = true;
+      core.enable = true;
+    };
   };
+  # The declared core on every PATH too, so that the Herdr app's ssh line finds it first.
+  environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core ];
 }
 ```
 
@@ -74,8 +81,56 @@ home-manager.users.<account>.programs.karakuri.aliases = [ "agent-slot" ];
 environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout ];
 ```
 
-`karakuri fanout` also needs `herdr-core`, `gh` (logged in) and `grove` on the account's PATH; karakuri brings none of
-them.
+`karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings
+herdr-core: `karakuri fanout` runs the declared core, whether or not `core.enable` is set.
+
+## The declared herdr-core
+
+The **declared core** is the herdr-core this flake pins: the package `herdr-core`, upstream's static release binary
+(byte-identical to the one herdr's installer downloads), with `bin/herdr-core` and `bin/hc`. The **installer's copy**
+is the `~/.local/bin/herdr-core` (and `hc` beside it) that herdr's installer wrote, and that the Herdr app's Update
+button rewrites.
+
+- **The pin** is the release's own manifest, `https://releases.herdr.dev/core/<version>/manifest.json`, kept verbatim
+  as `nix/herdr-core/manifest.json`; `nix/herdr-core/package.nix` reads the version and the system's archive URL and
+  SHA-256 from it.
+- **`programs.karakuri.core.enable`** puts it in the account's packages and writes the user unit `herdr-core`: a
+  oneshot that stays active, wanted by `default.target`, so the account's user manager (with lingering, at boot) runs
+  `herdr-core server start` and then `herdr-core update --version <pinned version>`, both through `zsh -c`, so the
+  core gets the variables an ssh login gives it. The core itself runs in its own transient units, as when the app
+  starts it over ssh, and the app's `connect` adopts it. The first line leaves a running core alone; the second
+  moves an older running core onto the declared one, keeping every terminal, and does nothing when the running core
+  is that version or newer. home-manager's activation restarts the unit when the package changes (`systemd.user.startServices`,
+  on by default), which is how a bump reaches a running core. The unit has no `ExecStop`: stopping or restarting it never stops the core.
+- **On every PATH**: put the package in the machine's `environment.systemPackages` too. The app's ssh line runs
+  `command -v herdr-core` first and falls back to `~/.local/bin/herdr-core`, and a non-interactive ssh session's PATH
+  has the system's profile and the account's, not `~/.local/bin`.
+
+### Never press Update for this machine
+
+In the Herdr app, **never press Settings → Machines → Update for a machine whose core is declared.** The button shows
+whenever that machine's core is older than the laptop's, which happens for a while after each release, since the
+laptop's own core updates itself. It writes the installer's copy into `~/.local/bin` and restarts the core from there,
+racing the declared core on the PATH: either may come back, and a newer core left running may write state an older
+declared core then has to start on after a reboot. Within one protocol generation an older machine keeps working; a
+new generation is followed by bumping the pin, not by the button.
+
+### Removing the installer's copy, once
+
+After the first switch with `core.enable`, on the machine, as the account:
+
+1. `hc server status`: if it does not report `installed_by: "nix"` (a pin at the running version does not restart the
+   core), run `herdr-core server restart` from the PATH first: a planned restart, which keeps every terminal.
+2. `rm ~/.local/bin/herdr-core ~/.local/bin/hc`. karakuri does not manage `~/.local/bin`.
+3. `systemctl --user status herdr-core` shows the unit active (exited). At the next reboot the core is up before any
+   laptop connects.
+
+### Bumping the pin
+
+Replace `nix/herdr-core/manifest.json` whole with the new release's manifest (`core/latest.json` names the newest),
+never with one older than a core a consuming machine runs: saved state only moves forward, and an older core must not
+start on state a newer one wrote. `nix flake check` then builds the core and runs `karakuri fanout`'s test against it.
+A machine gets the bump by moving its `karakuri` input.
 
 ## The old names
 

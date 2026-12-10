@@ -1,9 +1,9 @@
-# The flake's checks: the bats suite against the package (test/), and both modules evaluated on sample machines.
+# The flake's checks: the bats suite against the package (test/), with the declared herdr-core, and both modules
+# evaluated on sample machines.
 {
   pkgs,
   nixpkgs,
   home-manager,
-  herdr-core,
   packages,
   nixosModule,
   homeModule,
@@ -34,6 +34,58 @@ let
     }).activationPackage;
   hm = homeWith { };
   hmOneAlias = homeWith { aliases = [ "agent-slot" ]; };
+
+  # The declared core and its user unit, alone or beside the command; with core unset, a home has neither.
+  homeConfig =
+    modules:
+    (home-manager.lib.homeManagerConfiguration {
+      inherit pkgs;
+      modules = [
+        {
+          home = {
+            username = "alice";
+            homeDirectory = "/home/alice";
+            stateVersion = "26.05";
+          };
+        }
+      ]
+      ++ modules;
+    }).config;
+  # The unit's settings, without the empty ones home-manager fills in, and the names of the home's packages.
+  coreWritten = config: {
+    unit = lib.mapAttrs (_: lib.filterAttrs (_: v: v != [ ] && v != null)) (
+      config.systemd.user.services.herdr-core or { }
+    );
+    packages = map lib.getName config.home.packages;
+  };
+  inherit (packages) herdr-core;
+  hc = "${herdr-core}/bin/herdr-core";
+  inZsh = cmd: "${lib.getExe pkgs.zsh} -c ${lib.escapeShellArg "exec ${cmd}"}";
+  coreOn = coreWritten (homeConfig [
+    homeModule
+    { programs.karakuri.core.enable = true; }
+  ]);
+  bareHome = coreWritten (homeConfig [ ]);
+  coreExpected = {
+    unit = {
+      Unit = {
+        Description = "Start herdr-core at boot and keep it on the declared build";
+        X-Restart-Triggers = [ "${herdr-core}" ];
+      };
+      Service = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = [
+          (inZsh "${hc} server start")
+          (inZsh "${hc} update --version ${herdr-core.version}")
+        ];
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+    packages = [ "herdr-core" ] ++ bareHome.packages;
+  };
+  coreOff = coreWritten (homeConfig [ homeModule ]);
+  hmCore = homeWith { core.enable = true; };
 
   # The command and every alias in one bin/, as the tests run them.
   bin = pkgs.symlinkJoin {
@@ -153,6 +205,11 @@ in
         expected = builtins.toJSON expected;
         bare = builtins.toJSON (written bare);
         without = builtins.toJSON without;
+        coreOn = builtins.toJSON coreOn;
+        coreExpected = builtins.toJSON coreExpected;
+        coreOff = builtins.toJSON coreOff;
+        bareHome = builtins.toJSON bareHome;
+        manifestVersion = herdr-core.manifest.version;
       }
       ''
         [ "$written" = "$expected" ]
@@ -166,10 +223,30 @@ in
         $bin/herdr-fanout --help >herdr-fanout.txt
         grep -q '^Usage: herdr-fanout ' herdr-fanout.txt
         one=${hmOneAlias}/home-path/bin
-        [ -x "$one/karakuri" ] && [ -x "$one/agent-slot" ] && [ ! -e "$one/herdr-fanout" ]
+        [ -x "$one/karakuri" ]
+        [ -x "$one/agent-slot" ]
+        [ ! -e "$one/herdr-fanout" ]
         # The flake's alias packages hold their command alone.
         [ "$(ls ${packages.herdr-fanout}/bin)" = herdr-fanout ]
         [ "$(ls ${packages.agent-slot}/bin)" = agent-slot ]
+        # core.enable: the declared core and its unit, exactly; unset, neither.
+        [ "$coreOn" = "$coreExpected" ]
+        [ "$coreOff" = "$bareHome" ]
+        core=${hmCore}/home-path/bin
+        [ -x "$core/karakuri" ]
+        [ -x "$core/hc" ]
+        [ -x "$core/herdr-core" ]
+        unit=${hmCore}/home-files/.config/systemd/user/herdr-core.service
+        grep -qx 'Type=oneshot' "$unit"
+        grep -qx 'WantedBy=default.target' ${hmCore}/home-files/.config/systemd/user/default.target.wants/herdr-core.service
+        # Not `! grep`: set -e ignores a negated command, so it could never fail the check.
+        if grep -q '^ExecStop' "$unit"; then
+          echo "herdr-core.service has an ExecStop line" >&2
+          exit 1
+        fi
+        # The declared core is the release its manifest names, and the command runs it.
+        [ "$(${hc} --version)" = "hc $manifestVersion" ]
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
         touch $out
       '';
 }

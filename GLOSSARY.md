@@ -28,3 +28,11 @@ How many slots the machine has: the number in the slot folder's `capacity` file,
 **Alias**:
 An old command name kept for a while, which runs a karakuri subcommand and prints the old name: `herdr-fanout`,
 `agent-slot`.
+
+**Declared core**:
+The herdr-core this flake pins and a machine installs: upstream's release binary, at the version of its release's
+manifest (`nix/herdr-core/manifest.json`).
+
+**Installer's copy**:
+The `~/.local/bin/herdr-core` (and `hc` beside it) that herdr's installer wrote and the Herdr app's Update button
+rewrites; removed by hand once a machine runs the declared core.

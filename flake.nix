@@ -3,8 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # Only for the tests: herdr-core, which nixos-26.05 lacks.
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Only for the module checks; consumers bring their own home-manager.
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
@@ -16,7 +14,6 @@
     {
       self,
       nixpkgs,
-      nixpkgs-unstable,
       home-manager,
     }:
     let
@@ -28,14 +25,15 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      # karakuri, and each alias (nix/aliases.nix) as a package of its own.
+      # karakuri, each alias (nix/aliases.nix) as a package of its own, and the declared herdr-core.
       packages = forAllSystems (
         pkgs:
         let
-          karakuri = pkgs.callPackage ./nix/package.nix { };
+          herdr-core = pkgs.callPackage ./nix/herdr-core/package.nix { };
+          karakuri = pkgs.callPackage ./nix/package.nix { inherit herdr-core; };
         in
         {
-          inherit karakuri;
+          inherit karakuri herdr-core;
           default = karakuri;
         }
         // builtins.mapAttrs (
@@ -43,7 +41,7 @@
         ) (import ./nix/aliases.nix)
       );
 
-      # The command and the aliases chosen on an account's PATH.
+      # The command and the aliases chosen on an account's PATH, and the declared herdr-core with its user unit.
       homeManagerModules.default = import ./nix/home-manager.nix self;
 
       # The machine-wide resource bounds for agents: the user managers' app.slice and the nix-daemon.
@@ -51,13 +49,9 @@
 
       checks = forAllSystems (
         pkgs:
-        let
-          inherit (pkgs.stdenv.hostPlatform) system;
-        in
         import ./nix/checks.nix {
           inherit pkgs nixpkgs home-manager;
-          inherit (nixpkgs-unstable.legacyPackages.${system}) herdr-core;
-          packages = self.packages.${system};
+          packages = self.packages.${pkgs.stdenv.hostPlatform.system};
           nixosModule = self.nixosModules.default;
           homeModule = self.homeManagerModules.default;
           src = ./.;
@@ -72,7 +66,7 @@
             shellcheck
             util-linux
             nixfmt
-            nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.herdr-core
+            self.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
           ];
         };
       });
