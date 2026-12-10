@@ -262,18 +262,6 @@ if ! $dry_run; then
 	fi
 fi
 
-# The effort: its canonical spelling (grove clones by it, and its label carries it) and whether it is a wayfinder map.
-effort_url=""
-if ! $resume_only; then
-	map_json=$(gh api "repos/$repo/issues/$map_number") || die "cannot read $repo#$map_number"
-	effort_url=$(jq -r .html_url <<<"$map_json")
-	[[ $effort_url =~ ^https://github\.com/([^/]+/[^/]+)/issues/ ]] && repo=${BASH_REMATCH[1]}
-	wayfinder=$(jq -r '[.labels[].name] | index("wayfinder:map") != null' <<<"$map_json")
-	if ! $prompt_given && [[ $(jq -r '.["karakuri.effort"] // empty' <<<"$here") == "$effort_url" ]]; then
-		prompt=$(jq -r '.["karakuri.prompt"] // empty' <<<"$here")
-	fi
-fi
-
 # Each ticket's task: its skill, then the rule for heavy jobs, then the words given with --prompt.
 # Many agents share this machine: their heavy jobs queue for a slot (`karakuri slot`).
 # shellcheck disable=SC2016 # the backticks are text for the agent
@@ -573,6 +561,19 @@ own_tabs() {
 own_tabs
 if $own_offers_only; then
 	exit "$failed"
+fi
+
+# The effort, read after the own-tab pass, which needs no GitHub: its canonical spelling (grove clones by it, and its
+# label carries it) and whether it is a wayfinder map.
+effort_url=""
+if ! $resume_only; then
+	map_json=$(gh api "repos/$repo/issues/$map_number") || die "cannot read $repo#$map_number"
+	effort_url=$(jq -r .html_url <<<"$map_json")
+	[[ $effort_url =~ ^https://github\.com/([^/]+/[^/]+)/issues/ ]] && repo=${BASH_REMATCH[1]}
+	wayfinder=$(jq -r '[.labels[].name] | index("wayfinder:map") != null' <<<"$map_json")
+	if ! $prompt_given && [[ $(jq -r '.["karakuri.effort"] // empty' <<<"$here") == "$effort_url" ]]; then
+		prompt=$(jq -r '.["karakuri.prompt"] // empty' <<<"$here")
+	fi
 fi
 
 # The sweep: the role tabs of closed tickets, on every run, whatever their effort.

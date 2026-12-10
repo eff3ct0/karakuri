@@ -105,7 +105,8 @@ a GitHub issue, read it before changing behaviour.
   - `test/own-tabs.bats` runs `test/own-tabs.sh`, which runs `libexec/resume.sh` and `libexec/fanout.sh` the same
     way, with a fake `gh`, on own tabs in zsh where the stand-in `claude` (`test/standin-claude.sh`, which
     `test/session-label.sh` uses too) runs the real hook: Claudes lost by SIGKILL or a restart of the core, one
-    suspended with Ctrl+Z, and GitHub down. The own tabs' shell is zsh, on the PATH of the suite.
+    suspended with Ctrl+Z, GitHub down (for `karakuri resume` and for a `karakuri fanout` run), and a label the
+    core refuses to write (through a stand-in `herdr-core` first on the scripts' PATH). The own tabs' shell is zsh, on the PATH of the suite.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
   - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,

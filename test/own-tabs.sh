@@ -76,9 +76,32 @@ sed "1s|.*|#!$(command -v bash)|" "${BASH_SOURCE[0]%/*}/standin-claude.sh" >"$T/
 sed -i "1s|.*|#!$(command -v bash)|" "$T/bin/gh"
 chmod +x "$T"/bin/*
 
+# A herdr-core that refuses to write one label, for the runs given REFUSE=<label>: every other call goes to the real core.
+# Only the scripts this test runs reach it (first on their PATH); the core's terminals, and the hook in them, do not.
+mkdir "$T/refuse"
+cat >"$T/refuse/herdr-core" <<EOF
+#!$(command -v bash)
+if [[ \$1 == label ]]; then
+  for arg in "\$@"; do
+    [[ \$arg != "\$REFUSE="* ]] || { echo "refused: \$arg" >&2; exit 1; }
+  done
+fi
+exec $(printf '%q' "$core") "\$@"
+EOF
+chmod +x "$T/refuse/herdr-core"
+R=()
+refusing() { # <label> <resume or fanout> [<arguments>...]: the run, its herdr-core refusing that label
+	local rc=0
+	R=(PATH="$T/refuse:$T/bin:$PATH" REFUSE="$1")
+	shift
+	"$@" || rc=$?
+	R=()
+	return "$rc"
+}
+
 hc() { "${E[@]}" "$core" "$@"; }
-resume() { "${E[@]}" "${K[@]}" KARAKURI_USER_NAME=Alice KARAKURI_RESUME_WATCH=5 bash "$libexec/resume.sh" "$@"; }
-fanout() { "${E[@]}" "${K[@]}" KARAKURI_USER_NAME=Alice KARAKURI_RESUME_WATCH=5 bash "$libexec/fanout.sh" "$@"; }
+resume() { "${E[@]}" "${K[@]}" "${R[@]}" KARAKURI_USER_NAME=Alice KARAKURI_RESUME_WATCH=5 bash "$libexec/resume.sh" "$@"; }
+fanout() { "${E[@]}" "${K[@]}" "${R[@]}" KARAKURI_USER_NAME=Alice KARAKURI_RESUME_WATCH=5 bash "$libexec/fanout.sh" "$@"; }
 label() { hc get "$1" --json | jq -r --arg k "karakuri.claude.$2" '.labels[$k] // ""'; }
 fg_pid() { hc get "$1" --json | jq -r '.foreground.pid // ""'; }
 pid_of() { hc get "$1" --json | jq -r .pid; }
@@ -252,6 +275,72 @@ out=$(resume --wait 5 2>&1)
 echo "$out"
 check "and resumed" grep -qxF "$fwork: its Claude was lost while working; resumed its session $(session_of "$fwork")" <<<"$out"
 check "the idle one, running again, is left alone" test "$(grep -c "^$fidle:" <<<"$out")" = 0
+
+echo "=== G. a mark that cannot be written: nothing is typed, the run fails, the next run tries again"
+gwork=$(tab zsh)
+check "working: Claude labelled, at work" claude_in "$gwork" working
+check "working: lost" lose "$gwork"
+set +e
+out=$(refusing karakuri.claude.resumed resume --wait 5 2>&1)
+status=$?
+set -e
+echo "$out"
+check "karakuri.claude.resumed refused: the run fails" test "$status" = 1
+check "and says the next run tries again" \
+	grep -qxF "$gwork: its Claude was lost while working; cannot mark its resume, the next run tries again" <<<"$out"
+check "nothing typed: not resumed" test "$(starts "$gwork")" = 1
+check "not marked" test "$(label "$gwork" resumed)$(label "$gwork" turn)" = working
+out=$(resume --wait 5 2>&1)
+check "the next run resumes it" \
+	grep -qxF "$gwork: its Claude was lost while working; resumed its session $(session_of "$gwork")" <<<"$out"
+check "once" test "$(starts "$gwork")" = 2
+
+gmiss=$(tab zsh)
+check "unknown: Claude labelled, at work" claude_in "$gmiss" working
+check "unknown: lost" lose "$gmiss"
+session_of "$gmiss" >>"$T/missing"
+set +e
+out=$(refusing karakuri.claude.stuck resume --wait 5 2>&1)
+status=$?
+set -e
+echo "$out"
+check "karakuri.claude.stuck refused: the run fails" test "$status" = 1
+check "and says the next run tries again" \
+	grep -qxF "$gmiss: cannot come back, session not found; cannot mark it stuck, the next run tries again" <<<"$out"
+check "its resume was tried once" test "$(starts "$gmiss")" = 2
+check "nothing offered while it is not marked" test "$(label "$gmiss" stuck)$(label "$gmiss" offered)" = ""
+check "its shell in front" until_ok shell_in_front "$gmiss"
+sleep 1
+screen=$(hc read "$gmiss")
+check "nothing on its prompt" test "$(grep -cF -- "print -z" <<<"$screen" || true)" = 0
+out=$(resume --wait 5 2>&1)
+echo "$out"
+check "the next run marks it stuck, and offers it" \
+	grep -qxF "$gmiss: cannot come back, lost again after its resume in this boot; never tried again; its Claude session $(session_of "$gmiss") is offered on its prompt" <<<"$out"
+check "without a second resume" test "$(starts "$gmiss")" = 2
+check "labelled stuck" test "$(label "$gmiss" stuck)" = "lost again after its resume in this boot"
+
+echo "=== H. karakuri fanout while GitHub does not answer: the own-tab pass first"
+hidle=$(tab zsh)
+check "idle: Claude labelled" claude_in "$hidle" idle
+check "idle: lost" lose "$hidle"
+hwork=$(tab zsh)
+check "working: Claude labelled, at work" claude_in "$hwork" working
+check "working: lost" lose "$hwork"
+touch "$T/gh-down"
+set +e
+out=$(fanout acme/widgets#1 2>&1)
+status=$?
+set -e
+rm "$T/gh-down"
+echo "$out"
+check "fails: the effort cannot be read" test "$status:$(tail -n 1 <<<"$out")" = "1:karakuri fanout: cannot read acme/widgets#1"
+check "the idle one is offered first" \
+	grep -qxF "$hidle: its Claude was lost while idle; its Claude session $(session_of "$hidle") is offered on its prompt" <<<"$out"
+check "on its prompt" until_ok on_prompt "$hidle" "$(the_command "$hidle")"
+check "the working one is resumed first" \
+	grep -qxF "$hwork: its Claude was lost while working; resumed its session $(session_of "$hwork")" <<<"$out"
+check "and runs" test "$(starts "$hwork")" = 2
 
 echo "=== C, after a restart: the core stopped and started, as a reboot does"
 hc server stop --json >/dev/null
