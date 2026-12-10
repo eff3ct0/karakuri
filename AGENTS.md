@@ -1,11 +1,12 @@
 # karakuri
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
-which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with five subcommands in `libexec/`:
+which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with six subcommands in `libexec/`:
 `karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket,
 `karakuri resume` (`resume.sh`, which runs `fanout.sh --own-offers`, then `fanout.sh --resume`: fanout's own resume
 step), which brings back the agents a reboot or a killed process left as bare shells in those tabs and the Claude
-sessions of a person's own tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, `karakuri session-label`
+sessions of a person's own tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, `karakuri msg` (`msg.sh`), which
+sends a message to an effort's orchestrator, the machine's resources agent or another agent's terminal, `karakuri session-label`
 (`session-label.sh`), the Claude Code hook that labels a herdr terminal with the Claude session it runs, and `karakuri trust-clone`
 (`trust-clone.sh`), which starts an agent past its trust dialog and pins a new Claude session to its herdr-core
 terminal; and a Nix flake (`nix/`) with its
@@ -17,7 +18,8 @@ user unit that starts it at boot, and with `resume.enable` the user unit that ru
 agents behind the machine's own services (`nix/nixos.nix`: the user managers' `app.slice` and the nix-daemon), and the
 Claude Code managed-settings drop-in that runs `karakuri session-label`. The
 agents' text is in `share/`: the role templates (`share/templates/<role>.md`: `hitl`, `researcher` and
-`implementer`, which `karakuri fanout` starts, and the two critics), which the home-manager module writes into
+`implementer`, which `karakuri fanout` starts, the two critics, `orchestrator` and `resources`), which the
+home-manager module writes into
 herdr-core's templates folder, and the `## karakuri` section of the agents' instructions (`share/agents.md`), which it
 exposes for the machine to place; both name the person the agents work for as `@user@`. `README.md` says how a
 machine uses it, and `GLOSSARY.md` holds the vocabulary.
@@ -45,6 +47,8 @@ a GitHub issue, read it before changing behaviour.
     `.resumed`, `.stuck`, `.turn=resuming`, `herdr.seen`), the line it puts on a zsh prompt (`print -z`) or types
     into the shell (` cd <folder> && claude [--dangerously-skip-permissions] --resume <session> [<message>]`), and
     its report lines;
+  - `karakuri msg`: its exit codes, the labels it reads (`karakuri.role`, `karakuri.effort`, `herdr.space`,
+    `herdr.tab`) and the prefix it sends (`[from <space>/<tab> <role>]`);
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
     `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
     `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
@@ -66,7 +70,7 @@ a GitHub issue, read it before changing behaviour.
   - the role templates' names (`hitl`, `researcher`, `implementer`, `critic-codex`, `critic-claude`), their `command`
     lines and bodies, and the section's text, which a machine's own checks may hold;
   - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout`,
-    `karakuri trust-clone` and `karakuri session-label` run the declared core, a runtime input of their scripts.
+    `karakuri msg`, `karakuri trust-clone` and `karakuri session-label` run the declared core, a runtime input of their scripts.
 - It drives herdr-core (its CLI and its `herdr-app` document) and `gh`, and is driven by Claude Code (its hook input,
   `CLAUDE_PID`, `CLAUDE_CODE_ENTRYPOINT` and its managed-settings drop-ins), none of them repos of ours, and packages
   herdr-core's release binary from `releases.herdr.dev`. `karakuri trust-clone` writes into Claude Code's global file
@@ -107,6 +111,8 @@ a GitHub issue, read it before changing behaviour.
     `test/session-label.sh` uses too) runs the real hook: Claudes lost by SIGKILL or a restart of the core, one
     suspended with Ctrl+Z, GitHub down (for `karakuri resume` and for a `karakuri fanout` run), and a label the
     core refuses to write (through a stand-in `herdr-core` first on the scripts' PATH). The own tabs' shell is zsh, on the PATH of the suite.
+  - `test/msg.bats` runs `test/msg.sh`, which runs `libexec/msg.sh` against a real herdr-core started in scratch
+    folders, as `test/fanout.sh` starts it, with stand-in agents that report a status to the core as agents do.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
   - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,

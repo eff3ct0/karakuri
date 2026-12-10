@@ -35,6 +35,10 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the
   machine may change while jobs run.
+- **`karakuri msg <orchestrator|resources|<terminal>> <text>`**: from an agent's herdr terminal, a message to the
+  orchestrator of its effort (or of its space), to the machine's resources agent, or to a terminal, prefixed with
+  `[from <space>/<tab> <role>]`. It finds them by their labels (`karakuri.role`, `karakuri.effort`, `herdr.space`), and
+  sends only to a live agent: with none, it says so and sends nothing.
 - **`karakuri trust-clone <agent command…>`**: starts an agent past its trust dialog. In a clone
   `~/git/<owner>/<repo>`, or one of its worktrees, it trusts the clone for `claude` (merging the clone's
   `hasTrustDialogAccepted` into Claude Code's global file, under Claude's own lock) or for `codex` (a `-c` table on its
@@ -46,7 +50,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
   running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
 - **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `hitl`, `researcher`, `implementer`,
-  `critic-codex` and `critic-claude` in `~/.config/herdr-core/templates/`, which `hc templates` lists.
+  `critic-codex`, `critic-claude`, `orchestrator` (the agent a person talks to for one effort) and `resources` (the one
+  agent that watches the machine, which orchestrators ask before they spread) in `~/.config/herdr-core/templates/`,
+  which `hc templates` lists.
   `karakuri fanout` starts the first three on tickets. A change's author starts its critic from the other model
   vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one JSON object,
   to a file.

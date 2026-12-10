@@ -73,8 +73,19 @@ let
     bashOptions = [ ];
     text = builtins.readFile ../libexec/session-label.sh;
   };
+  # msg finds its addressee and sends through the declared core, as fanout does.
+  msg = writeShellApplication {
+    name = "msg.sh";
+    runtimeInputs = [
+      coreutils
+      jq
+      herdr-core
+    ];
+    text = builtins.readFile ../libexec/msg.sh;
+  };
   libexec = linkFarm "karakuri-libexec" {
     "fanout.sh" = lib.getExe fanout;
+    "msg.sh" = lib.getExe msg;
     "resume.sh" = lib.getExe resume;
     "slot.sh" = lib.getExe slot;
     "trust-clone.sh" = lib.getExe trust-clone;
@@ -92,6 +103,7 @@ runCommand "karakuri"
     passthru = {
       inherit
         fanout
+        msg
         resume
         sessionLabel
         slot
@@ -100,7 +112,7 @@ runCommand "karakuri"
         ;
     };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, a shared slot semaphore, and starting agents past their trust dialog";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, messages between agents, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };

@@ -54,6 +54,26 @@ did not start is unclaimed again.
 herdr's: a space groups tabs, and a tab shows terminals. `karakuri fanout` makes them by labelling each agent's
 terminal (`herdr.space`, `herdr.tab`) and naming them in herdr-core's `herdr-app` document.
 
+**Effort**:
+One body of prepared work with its own tracker artifact (a map): the tickets its tabs work, in its own herdr space.
+Its terminals carry it in the label `karakuri.effort`.
+
+**Role**:
+What an agent started by karakuri does, from its template in `share/templates/`, and the label `karakuri.role` on its
+terminal: `orchestrator`, `resources`, or a working role.
+
+**Orchestrator**:
+The agent of one effort that a person talks to: it keeps the effort moving, answers its workers or passes their
+questions on, and asks the resources agent before it spreads. One per effort, in the effort's space.
+
+**Resources agent**:
+The one agent of a machine that watches its memory, pressure and slots, answers orchestrators' requests for capacity
+and asks them, never workers, to hold heavy work.
+
+**Live agent**:
+A live herdr-core terminal whose agent reports a status to the core; not the bare shell left in a terminal once its
+agent exits. Only a live agent gets a `karakuri msg`.
+
 **Slot**:
 One of the machine's places for a heavy job (a build, a test suite, a container), held as an `flock` for as long as
 the job runs.
