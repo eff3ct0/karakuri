@@ -35,6 +35,7 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 inputs.karakuri = {
   url = "github:eff3ct0/karakuri";
   inputs.nixpkgs.follows = "nixpkgs";
+  inputs.nixpkgs-unstable.follows = "nixpkgs-unstable"; # only its tests' Claude Code
   inputs.home-manager.follows = "home-manager";
 };
 ```
