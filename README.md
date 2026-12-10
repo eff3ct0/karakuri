@@ -30,12 +30,14 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 - **The declared herdr-core** (home-manager module, `programs.karakuri.core.enable`): upstream's own release binary,
   pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
   running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
-- **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `critic-codex` and `critic-claude`
-  in `~/.config/herdr-core/templates/`, which `hc templates` lists. A change's author starts its critic from the
-  other model vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one
-  JSON object, to a file.
+- **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `hitl`, `researcher`, `implementer`,
+  `critic-codex` and `critic-claude` in `~/.config/herdr-core/templates/`, which `hc templates` lists.
+  `karakuri fanout` starts the first three on tickets. A change's author starts its critic from the other model
+  vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one JSON object,
+  to a file.
 - **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
-  into its agents' instructions: what herdr-core and `hc` are, and the helpers an agent may start.
+  into its agents' instructions: what herdr-core and `hc` are, when and how to spread prepared work with
+  `karakuri fanout`, what to do after spreading and without herdr, and the helpers an agent may start.
 - **Resource bounds** (NixOS module): settings for the user managers' `app.slice`, where herdr-core's terminals and
   rootless Docker run, and for the nix-daemon, whose builds run outside it.
 
@@ -108,6 +110,7 @@ environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatfo
 
 `karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings
 herdr-core: `karakuri fanout` and `karakuri trust-clone` run the declared core, whether or not `core.enable` is set.
+The role templates `karakuri fanout` starts are written by `roles.enable`.
 
 ## The declared herdr-core
 

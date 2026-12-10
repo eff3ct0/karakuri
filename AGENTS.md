@@ -11,13 +11,14 @@ declared core: upstream's release binary pinned by its release's manifest, `nix/
 that puts the command and the aliases chosen on an account's PATH, and with `core.enable` the declared core and the
 user unit that starts it at boot (`nix/home-manager.nix`), and a NixOS module with the machine-wide bounds that keep
 agents behind the machine's own services (`nix/nixos.nix`: the user managers' `app.slice` and the nix-daemon). The
-agents' text is in `share/`: the role templates (`share/templates/<role>.md`, today the two critics), which the
-home-manager module writes into herdr-core's templates folder, and the `## karakuri` section of the agents'
-instructions (`share/agents.md`), which it exposes for the machine to place; both name the person the agents work for
-as `@user@`. `README.md` says how a machine uses it, and `GLOSSARY.md` holds the vocabulary.
+agents' text is in `share/`: the role templates (`share/templates/<role>.md`: `hitl`, `researcher` and
+`implementer`, which `karakuri fanout` starts, and the two critics), which the home-manager module writes into
+herdr-core's templates folder, and the `## karakuri` section of the agents' instructions (`share/agents.md`), which it
+exposes for the machine to place; both name the person the agents work for as `@user@`. `README.md` says how a
+machine uses it, and `GLOSSARY.md` holds the vocabulary.
 
-The other role templates and the rest of the section, and the resume of tabs after a reboot, are meant to land here
-next; each change implements a GitHub issue, read it before changing behaviour.
+The resume of tabs after a reboot and the rest of the agent layer are meant to land here next; each change implements
+a GitHub issue, read it before changing behaviour.
 
 ## Related repos
 
@@ -45,8 +46,8 @@ next; each change implements a GitHub issue, read it before changing behaviour.
     `nix/herdr-core/manifest.json`), and the user unit `herdr-core` that `programs.karakuri.core.enable` writes. A
     core bump is a new manifest here, which a machine gets by moving its `karakuri` input; the manifest is never
     older than any core a consuming machine runs, since saved state only moves forward;
-  - the role templates' names (`critic-codex`, `critic-claude`), their `command` lines and bodies, and the section's
-    text, which a machine's own checks may hold;
+  - the role templates' names (`hitl`, `researcher`, `implementer`, `critic-codex`, `critic-claude`), their `command`
+    lines and bodies, and the section's text, which a machine's own checks may hold;
   - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout` and
     `karakuri trust-clone` run the declared core, a runtime input of their scripts.
 - It drives herdr-core (its CLI and its `herdr-app` document) and `gh`, which are not repos of ours, and packages

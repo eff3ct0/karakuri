@@ -12,10 +12,10 @@ A map's open sub-issues with no open blocker (GitHub's native blocking) and no a
 **Effort**:
 One body of prepared work: a map and its tickets. Its **prepared work** is its frontier.
 
-**Role**:
-What a ticket's agent is there for, and the herdr-core template that starts it: `hitl` works a grilling or prototype
-ticket with the person in its tab; `researcher` a research ticket, and `implementer` a task ticket or a
-`ready-for-agent` issue, both unattended. The ticket's label picks it (the role table); a ticket with none gets no tab.
+**Role table**:
+Which role works a ticket, from its label: `hitl` a wayfinder grilling or prototype ticket, with the person in its
+tab; `researcher` a research ticket, and `implementer` a task ticket or a `ready-for-agent` issue, both unattended. A
+ticket the table gives no role gets no tab.
 
 **Spreading**:
 Running `karakuri fanout <effort>`: one tab per frontier ticket that has a role, in the effort's own space.
