@@ -11,7 +11,7 @@ setup() {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  fanout    "* && $output == *"  msg       "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
+	[[ $output == *"  done      "* && $output == *"  fanout    "* && $output == *"  msg       "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 
@@ -99,4 +99,17 @@ setup() {
 	[ "$status" -eq 1 ]
 	# shellcheck disable=SC2016 # the message names the variable
 	[ "$output" = 'karakuri msg: not in a herdr terminal (no $HC_TERMINAL_ID): nothing sent' ]
+}
+
+@test "karakuri done: its help, and its refusals outside herdr and on misuse" {
+	run "${karakuri[@]}" "done" --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri done [<report>...]" ]
+	run "${karakuri[@]}" "done" --bogus
+	[ "$status" -eq 2 ]
+	[ "$output" = "karakuri done: unknown option --bogus (see --help)" ]
+	run env -u HC_TERMINAL_ID "${karakuri[@]}" "done" "the pull request is open"
+	[ "$status" -eq 1 ]
+	# shellcheck disable=SC2016 # the message names the variable
+	[ "$output" = 'karakuri done: not in a herdr terminal (no $HC_TERMINAL_ID): nothing ended' ]
 }

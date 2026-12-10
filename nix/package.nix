@@ -83,7 +83,20 @@ let
     ];
     text = builtins.readFile ../libexec/msg.sh;
   };
+  # done checks its working tree with git and ends its terminal through the declared core; it runs msg.sh and
+  # fanout.sh from the folder karakuri gives it.
+  done = writeShellApplication {
+    name = "done.sh";
+    runtimeInputs = [
+      coreutils
+      git
+      jq
+      herdr-core
+    ];
+    text = builtins.readFile ../libexec/done.sh;
+  };
   libexec = linkFarm "karakuri-libexec" {
+    "done.sh" = lib.getExe done;
     "fanout.sh" = lib.getExe fanout;
     "msg.sh" = lib.getExe msg;
     "resume.sh" = lib.getExe resume;
@@ -102,6 +115,7 @@ runCommand "karakuri"
     nativeBuildInputs = [ makeWrapper ];
     passthru = {
       inherit
+        done
         fanout
         msg
         resume
@@ -112,7 +126,7 @@ runCommand "karakuri"
         ;
     };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, messages between agents, a shared slot semaphore, and starting agents past their trust dialog";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, messages between agents, agents ending their own tabs, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };
