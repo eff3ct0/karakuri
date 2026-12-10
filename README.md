@@ -18,9 +18,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   the tabs of closed tickets whose agent has been quiet for an hour, then resumes its effort's lost agents as
   `karakuri resume` does. Before the tickets, outside both caps, it starts the effort's **orchestrator** (the tab
   `orchestrator` of the effort's space, the agent you talk to for the effort) when the effort has no live one, and the
-  machine's **resources agent** (the tab `resources` of the space `karakuri`) when none is live. The working roles
-  tell their orchestrator through `karakuri msg` when they finish, and it refills the effort; with none live, they
-  refill it themselves. `karakuri fanout --help` has the rest.
+  machine's **resources agent** (the tab `resources` of the space `karakuri`) when none is live; neither while the one
+  it just resumed has yet to come up. The working roles tell their orchestrator through `karakuri msg` when they
+  finish, and it refills the effort; with none live, they refill it themselves. `karakuri fanout --help` has the rest.
 - **`karakuri resume`**: brings back the agents of the role tabs that a reboot (a restart of herdr-core) or a killed
   agent left as a bare shell, in every effort. It types the role's own command with `--resume <session>` (the
   session `karakuri trust-clone` pinned and labelled) and one line saying what happened into that shell, so the tab,

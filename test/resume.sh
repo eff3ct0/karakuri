@@ -412,6 +412,40 @@ check "#12, hitl, comes back anyway" grep -qF "work / #12 (${t[12]}): resumed hi
 check "the orchestrator comes back anyway" grep -qF "work / #o1 (${t[o1]}): resumed orchestrator" <<<"$out"
 check "the resources agent comes back anyway" grep -qF "work / #r (${t[r]}): resumed resources" <<<"$out"
 
+echo "=== an orchestrator and a resources agent resumed, not up yet: no second one"
+# Both lost again: the line typed into the orchestrator's shell is lost on the way (it stays a bare shell past the
+# watch, pending), and the resources agent's shell does not take it (hc send fails). A run for their effort, with
+# something on its frontier, must not start another of either. #11 stays a bare shell through this section (its line
+# lost too), as the next ones expect.
+kill -9 "$(rec o1 | jq -r .foreground.pid)" "$(rec r | jq -r .foreground.pid)"
+check "the orchestrator lost" shell_again o1
+check "the resources agent lost" shell_again r
+printf '%s\n' "${t[o1]}" "${t[11]}" >>"$T/send-drop"
+echo "${t[r]}" >"$T/send-fail"
+jq --arg w "$w" '. + [{number: 52, html_url: "\($w)/52", title: "Ticket 52", state: "open", assignees: [],
+  labels: [{name: "needs-triage"}], issue_dependencies_summary: {blocked_by: 0}, parent: "\($w)/1"}]' \
+	"$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"
+out=$(fanout --cwd "$T/work" acme/widgets#1 2>&1 || true)
+echo "$out"
+check "the orchestrator is pending" grep -qxF "work / #o1 (${t[o1]}): still a bare shell 2 s after the resume was typed; the next run tries again: $w/1" <<<"$out"
+check "the resources agent did not take it" grep -qxF "work / #r (${t[r]}): its shell did not take the resume (hc send failed); the next run tries again" <<<"$out"
+check "the frontier is not empty" grep -qF "#52 Ticket 52: not spread, no role" <<<"$out"
+check "no second orchestrator for the effort" \
+	test "$(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/1" | jq -r '[.terminals[].address] | join(" ")')" = "${t[o1]}"
+check "no second resources agent" test "$(hc ls --json --label karakuri.role=resources | jq -r '[.terminals[].address] | join(" ")')" = "${t[r]}"
+check "says the orchestrator is coming back" grep -qxF "orchestrator: work / #o1 (${t[o1]}), resumed, not up yet" <<<"$out"
+check "says the resources agent is coming back" grep -qxF "resources: work / #r (${t[r]}), resumed, not up yet" <<<"$out"
+grep -vxF "${t[o1]}" "$T/send-drop" >"$T/send-drop.new" || true
+mv "$T/send-drop.new" "$T/send-drop"
+rm "$T/send-fail"
+jq 'map(select(.number != 52))' "$T/fix/issues.json" >"$T/fix/i" && mv "$T/fix/i" "$T/fix/issues.json"
+out=$(resume 2>&1)
+echo "$out"
+check "both come back once the line goes through" \
+	test "$(grep -c "^work / #[or]1\\? (.*): resumed \\(orchestrator\\|resources\\) on its session" <<<"$out")" = 2
+grep -vxF "${t[11]}" "$T/send-drop" >"$T/send-drop.new" || true
+mv "$T/send-drop.new" "$T/send-drop"
+
 echo "=== GitHub does not answer"
 touch "$T/gh-down"
 set +e

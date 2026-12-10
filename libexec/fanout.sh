@@ -22,7 +22,8 @@
 #   3. the effort's frontier, in map order, each ticket's role from the role table;
 #   4. outside the caps, when the frontier is not empty: the effort's orchestrator, in a tab `orchestrator` of the
 #      effort's space, when the effort has no live one, and the machine's resources agent, in a tab `resources` of
-#      the space `karakuri`, when the machine has no live one;
+#      the space `karakuri`, when the machine has no live one; neither while the one step 2 resumed has yet to
+#      come up;
 #   5. per ticket: skipped without a role or over a cap, else read again, claimed, and its role started; a role that
 #      does not take its task is ended and its ticket unclaimed;
 #   6. one versioned write of the document; when it fails, every terminal this run started ends and its ticket is
@@ -115,7 +116,8 @@ counting against neither): the effort's orchestrator, the agent you talk to for 
 tab orchestrator of its space, when no live agent carries karakuri.role=orchestrator and the
 effort's karakuri.effort; and the machine's resources agent, in a tab resources of the space
 karakuri, when no live agent carries karakuri.role=resources. Live means a live terminal whose
-agent reports a status. Both start in the effort's clone (--cwd), from the herdr-core templates
+agent reports a status. Neither starts while the one this run resumed is still a bare shell or
+did not take the resume: the next run types it again. Both start in the effort's clone (--cwd), from the herdr-core templates
 orchestrator and resources; the orchestrator gets the effort and the --prompt words as its task.
 EOF
 }
@@ -840,8 +842,11 @@ wanted_back() {
 # and the resources agent without limit, the others while fewer than --max-working agents work, counting those
 # resumed here. Each comes back in the terminal it had: the role's own
 # command with --resume <session>, exec'ed in the shell's place, so that the tab closes when the agent exits.
+# An orchestrator or a resources agent whose resume was typed or tried but has not come up yet stays in held, by role:
+# the run starts no second one beside it.
 resumed=0
 resumed_outside=0
+declare -A held=()
 templates=""
 resume_tabs() {
 	local effort=$1 t rec labels ticket where cause role command agent session cwd kind capped line now outcome i
@@ -973,9 +978,11 @@ resume_tabs() {
 			;;
 		pending)
 			echo "$where: still a bare shell $watch_s s after the resume was typed; the next run tries again${ticket:+: $ticket}"
+			[[ $role != orchestrator && $role != resources ]] || held[$role]=$t
 			;;
 		*)
 			echo "$where: its shell did not take the resume (hc send failed); the next run tries again${ticket:+: $ticket}"
+			[[ $role != orchestrator && $role != resources ]] || held[$role]=$t
 			;;
 		esac
 	done
@@ -1092,11 +1099,14 @@ start_outside() {
 	add_tab "$sp" "$sp_name" "$folder" "$sp_new" "$tab" "$role" "$terminal"
 }
 
-# The effort's orchestrator first, then the machine's resources agent, each when none is live. The orchestrator's task
-# is the effort, then the standing words, their placeholders filled for the effort.
+# The effort's orchestrator first, then the machine's resources agent, each when none is live and none was resumed
+# above without coming up yet: that one may still come up, and the next run types its resume again. The orchestrator's
+# task is the effort, then the standing words, their placeholders filled for the effort.
 found=$(live_agent karakuri.role=orchestrator "karakuri.effort=$effort_url") || die "cannot list the terminals of herdr-core"
 if [[ -n $found ]]; then
 	echo "orchestrator: $(where_of "$found"), live"
+elif [[ -n ${held[orchestrator]:-} ]]; then
+	echo "orchestrator: $(where_of "${held[orchestrator]}"), resumed, not up yet"
 else
 	standing=${prompt//\{map\}/$effort_url}
 	standing=${standing//\{url\}/$effort_url}
@@ -1110,6 +1120,8 @@ fi
 found=$(live_agent karakuri.role=resources) || die "cannot list the terminals of herdr-core"
 if [[ -n $found ]]; then
 	echo "resources: $(where_of "$found"), live"
+elif [[ -n ${held[resources]:-} ]]; then
+	echo "resources: $(where_of "${held[resources]}"), resumed, not up yet"
 else
 	# The space karakuri, made when the document has none.
 	kspace=$(jq -r '[(.value.spaces // [])[] | select(.name == "karakuri") | .id][0] // empty' <<<"$doc")
