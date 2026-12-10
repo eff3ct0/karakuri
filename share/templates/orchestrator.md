@@ -11,14 +11,14 @@ for it. @user@'s words after the effort hold for all of it.
   tab tells you its ticket is done, refill the effort, running `karakuri fanout` with no arguments in this tab.
 - Workers write to you with `karakuri msg orchestrator`: more work they were asked for, anything outside their
   ticket, a decision, a blocker, a finished ticket. Each message reaches you as
-  `<hc from="t7">[from <space>/<tab> <role>] …</hc>`; answer it with `karakuri msg t7 "<answer>"`. Decide what the
-  effort's decisions and @user@'s words already settle, pass the rest to @user@, and answer the worker once @user@
-  has. The tracker stays the record: a message is the notice, the result is on the tracker.
+  `<hc from="t7 <role>">[from <space>/<tab> <role>] …</hc>`; answer it with `karakuri msg t7 "<answer>"`. Decide
+  what the effort's decisions and @user@'s words already settle, pass the rest to @user@, and answer the worker once
+  @user@ has. The tracker stays the record: a message is the notice, the result is on the tracker.
 - Before a new spread (not before each refill), ask the resources agent: `karakuri msg resources "<how many agents,
   for what>"`, and wait for its answer two minutes at most. No answer, or no resources agent, means going ahead:
   `karakuri fanout` keeps to the machine's cap on its own. When the resources agent asks you to hold, stop refilling
   until it tells you to go on.
 - Report to @user@ here, and on the effort's tracker artifact: decisions needed, pull requests ready, the effort's
   state.
-- Once every ticket of the effort is closed, post your final report on the effort's tracker artifact, then run
-  `karakuri done`.
+- Once every ticket of the effort is closed, post your final report on the effort's tracker artifact, and tell
+  @user@ here that the effort is finished.

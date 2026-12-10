@@ -13,14 +13,19 @@
 #      is offered, its resume command left on its zsh prompt; with --own-offers (what `karakuri resume` runs before it
 #      waits for GitHub), only the offers, and nothing else happens;
 #   1. the sweep: role tabs whose ticket is closed and whose agent has been quiet for an hour end, and leave the
-#      document; so does a recovery shell (below) whose ticket is closed or no longer assigned to the runner, at once;
+#      document; so does a recovery shell (below) whose ticket is closed or no longer assigned to the runner, at once.
+#      An orchestrator's ticket is its effort;
 #   2. the resume: the effort's role tabs whose agent was lost (a recovery shell) get their agent back, on its own
-#      Claude session, while their ticket is open and still the runner's; with --resume (`karakuri resume`), every
-#      effort's, and nothing else happens;
+#      Claude session, while their ticket is open and still the runner's, and so do the effort's orchestrator while
+#      the effort is open and the machine's resources agent; with --resume (`karakuri resume`), every effort's, and
+#      nothing else happens;
 #   3. the effort's frontier, in map order, each ticket's role from the role table;
-#   4. per ticket: skipped without a role or over a cap, else read again, claimed, and its role started; a role that
+#   4. outside the caps, when the frontier is not empty: the effort's orchestrator, in a tab `orchestrator` of the
+#      effort's space, when the effort has no live one, and the machine's resources agent, in a tab `resources` of
+#      the space `karakuri`, when the machine has no live one;
+#   5. per ticket: skipped without a role or over a cap, else read again, claimed, and its role started; a role that
 #      does not take its task is ended and its ticket unclaimed;
-#   5. one versioned write of the document; when it fails, every terminal this run started ends and its ticket is
+#   6. one versioned write of the document; when it fails, every terminal this run started ends and its ticket is
 #      unclaimed.
 #
 # A recovery shell is what herdr-core leaves in a kept terminal whose program is gone, after a restart of the core
@@ -101,7 +106,17 @@ assigned to you: it types the role's command with --resume <its karakuri.claude.
 saying what happened into that shell. hitl tabs come back without limit, researcher and
 implementer within --max-working, the rest on a later run. A tab that cannot come back gets the
 label karakuri.stuck=<cause> and one comment on its ticket (a later run posts one that fails), and
-its ticket stays claimed.
+its ticket stays claimed. The effort's orchestrator comes back the same way while the effort is
+open, and the machine's resources agent always, both without limit; the orchestrator's comment
+goes on the effort, the resources agent gets none.
+
+When the frontier is not empty, it starts first, outside --max-agents and --max-working (and
+counting against neither): the effort's orchestrator, the agent you talk to for the effort, in a
+tab orchestrator of its space, when no live agent carries karakuri.role=orchestrator and the
+effort's karakuri.effort; and the machine's resources agent, in a tab resources of the space
+karakuri, when no live agent carries karakuri.role=resources. Live means a live terminal whose
+agent reports a status. Both start in the effort's clone (--cwd), from the herdr-core templates
+orchestrator and resources; the orchestrator gets the effort and the --prompt words as its task.
 EOF
 }
 
@@ -357,15 +372,27 @@ read_ticket() {
 failed=0
 
 # The resume, of own tabs and role tabs. What a resumed agent is told, as one line, so that the shell takes it as one
-# command: a role tab's names its ticket (hitl, or not), an own tab's (own) has none.
+# command, by its kind: a working role's names its ticket (hitl, or afk for the others), an orchestrator's its effort,
+# and an own tab's (own) and the resources agent's nothing.
 message() {
-	local hitl=$1 ticket=${2:-} text
-	if [[ $hitl == own ]]; then
+	local kind=$1 ticket=${2:-} text
+	case $kind in
+	orchestrator)
+		printf '%s' "karakuri resumed this session: $(uname -n) restarted or your process was killed while you ran the effort $ticket. Check the real state before you go on: the effort's tickets and its tracker artifact, its tabs (hc ls --label karakuri.effort=$ticket), and the messages you had not answered yet. Then tell $user_name in two lines where you were, and carry on."
+		return 0
+		;;
+	resources)
+		printf '%s' "karakuri resumed this session: $(uname -n) restarted or your process was killed. Measure the machine again before you answer anyone (memory and its pressure, the user managers' app.slice, karakuri slot status), then carry on."
+		return 0
+		;;
+	*) ;;
+	esac
+	if [[ $kind == own ]]; then
 		printf '%s' "karakuri resumed this session: $(uname -n) restarted or your process was killed during your last turn. If $user_name interrupted that turn, or it ended waiting for $user_name's answer, say in one line that you were resumed, and wait. Otherwise check the real state before you go on: your worktree (git status, what is pushed), and what you ran in the background or as hc children, your critic included. Start again only what is gone, say in one line that you were resumed, then carry on with what you were doing."
 		return 0
 	fi
 	text="karakuri resumed this session: $(uname -n) restarted or your process was killed while you worked on $ticket, which is still claimed. Check the real state before you go on: the ticket (still open, still assigned, new comments), your worktree (git status, what is pushed), and what you ran in the background or as hc children, your critic included. Start again only what is gone, then"
-	if [[ $hitl == true ]]; then
+	if [[ $kind == hitl ]]; then
 		text+=" tell $user_name in two lines where you were, and wait."
 	else
 		text+=" carry on."
@@ -576,7 +603,8 @@ if ! $resume_only; then
 	fi
 fi
 
-# The sweep: the role tabs of closed tickets, on every run, whatever their effort.
+# The sweep: the role tabs of closed tickets, on every run, whatever their effort. An orchestrator's ticket is its
+# effort, which is nobody's: only its closing ends it.
 now_ms=$(($(date +%s%N) / 1000000))
 hour_ms=3600000
 swept='[]'
@@ -586,11 +614,16 @@ for t in "${addresses[@]}"; do
 	[[ $t != "${HC_TERMINAL_ID:-}" ]] || continue
 	rec=$(hc get "$t" --json 2>/dev/null) || continue
 	ticket=$(jq -r '.labels["karakuri.ticket"] // empty' <<<"$rec")
+	need_mine=true
+	if [[ -z $ticket && $(jq -r '.labels["karakuri.role"] // empty' <<<"$rec") == orchestrator ]]; then
+		ticket=$(jq -r '.labels["karakuri.effort"] // empty' <<<"$rec")
+		need_mine=false
+	fi
 	[[ $ticket =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)$ ]] || continue
 	why=""
 	# A recovery shell holds no conversation to protect: it ends at once, when its ticket is closed or not ours.
 	if recovery_shell "$rec"; then
-		read_ticket "$ticket" true
+		read_ticket "$ticket" "$need_mine"
 		case $whose in
 		closed) why="$ticket is closed" ;;
 		theirs) why="$ticket is no longer assigned to $me" ;;
@@ -624,29 +657,39 @@ done
 [[ $swept == '[]' ]] || swept_pending=true
 
 # Puts the new tabs into the document and drops the swept ones, in one versioned write. The app may have written it
-# meanwhile, even adding the labelled terminals itself under unnamed tabs: then only the names change. Prints nothing;
-# fails with the reason.
+# meanwhile, even adding the labelled terminals itself under unnamed tabs: then only the names change. Each new tab
+# goes into its space (`places`: the effort's, and `karakuri` for the resources agent), which is added when the
+# document lacks it, and named when it is new and the app left it unnamed. Prints nothing; fails with the reason.
 tabs='[]'
+places='[]'
+# A tab this run started, for write_doc: add_tab <space> <space name> <space folder> <space new> <tab> <name>
+# <terminal> [<ticket number> <ticket repo>].
+add_tab() {
+	places=$(jq -c --arg id "$1" --arg name "$2" --arg folder "$3" --argjson new "$4" \
+		'if any(.[]; .id == $id) then . else . + [{id: $id, name: $name, folder: $folder, new: $new}] end' <<<"$places")
+	tabs=$(jq -c --arg space "$1" --arg tab "$5" --arg name "$6" --arg pane "$(new_id p)" --arg terminal "$7" \
+		--arg number "${8:-}" --arg repo "${9:-}" \
+		'. + [{space: $space, tab: $tab, name: $name, pane: $pane, terminal: $terminal, number: $number, repo: $repo}]' <<<"$tabs")
+}
 write_doc() {
 	local result status
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
 		set +e
-		result=$(jq -c --arg space "${space:-}" --arg name "$space_name" --arg folder "${folder:-}" \
-			--argjson new "${new_space:-false}" --argjson tabs "$tabs" --argjson swept "$swept" '
+		result=$(jq -c --argjson places "$places" --argjson tabs "$tabs" --argjson swept "$swept" '
 			def tab($t): {id: $t.tab, name: $t.name,
 				root: {type: "row", id: $t.tab, children: [{type: "block", id: $t.pane, content: {terminal: $t.terminal}}]}};
 			def swept: [.. | .terminal? // empty | strings] as $ts | any($ts[]; . as $x | $swept | index($x));
 			{name: "herdr-app", version: .version, value: ((.value // {}) | .spaces = (.spaces // [])
 				| .spaces |= map(if has("tabs") then .tabs |= map(select(swept | not)) else . end)
-				| if $tabs == [] then . else
-					(if any(.spaces[]; .id == $space) then . else .spaces += [{folder: $folder, id: $space, name: $name, tabs: []}] end)
-					| .spaces |= map(if .id != $space then . else
-							(if $new and (.name // "") == "" then .name = $name else . end)
+				| reduce $places[] as $p (.;
+					(if any(.spaces[]; .id == $p.id) then . else .spaces += [{folder: $p.folder, id: $p.id, name: $p.name, tabs: []}] end)
+					| .spaces |= map(if .id != $p.id then . else
+							(if $p.new and (.name // "") == "" then .name = $p.name else . end)
 							| .tabs = (.tabs // [])
-							| reduce $tabs[] as $t (.;
+							| reduce ($tabs[] | select(.space == $p.id)) as $t (.;
 									if any(.tabs[]; .id == $t.tab) then .tabs |= map(if .id == $t.tab then .name = $t.name else . end)
 									else .tabs += [tab($t)] end)
-						end) end)}' <<<"$doc" | rpc doc.set 2>&1)
+						end)))}' <<<"$doc" | rpc doc.set 2>&1)
 		status=$?
 		set -e
 		((status == 0)) && return 0
@@ -673,7 +716,7 @@ finish() {
 			while IFS=$'\t' read -r t number issue_repo; do
 				hc kill "$t" >/dev/null 2>&1 || true
 				hc rm "$t" >/dev/null 2>&1 || true
-				gh issue edit "$number" -R "$issue_repo" --remove-assignee @me >/dev/null || true
+				[[ -z $number ]] || gh issue edit "$number" -R "$issue_repo" --remove-assignee @me >/dev/null || true
 			done < <(jq -r '.[] | [.terminal, .number, .repo] | @tsv' <<<"$tabs")
 			[[ $tabs == '[]' ]] || why+="; the roles it started are ended and their tickets unclaimed again"
 			die "cannot write the herdr-app document: $why"
@@ -685,10 +728,14 @@ finish() {
 # The agents alive and working on this machine, before this run starts any: the resume and the spread count against
 # them.
 live=$(hc ls --json) || die "cannot count the agents running in herdr-core"
-running=$(jq '[.terminals[]? | select(.agent == "claude-code" and .state == "live")] | length' <<<"$live")
+# The orchestrators and the resources agent are outside the caps: they count against neither.
+outside=$({ hc ls --json --label karakuri.role=orchestrator && hc ls --json --label karakuri.role=resources; } |
+	jq -sc '[.[].terminals[]?.address]') || die "cannot count the agents running in herdr-core"
+running=$(jq --argjson out "$outside" '[.terminals[]? | select(.agent == "claude-code" and .state == "live"
+	and (.address as $t | $out | index($t) | not))] | length' <<<"$live")
 # The own tabs resumed above count as working, whatever they report yet.
-working=$(jq --argjson own "$own_up" '[.terminals[]? | select(.state == "live" and .status == "working"
-	and (.address as $t | $own | index($t) | not))] | length' <<<"$live")
+working=$(jq --argjson own "$own_up" --argjson out "$outside" '[.terminals[]? | select(.state == "live"
+	and .status == "working" and (.address as $t | ($own + $out) | index($t) | not))] | length' <<<"$live")
 working=$((working + own_resumed))
 afk=0
 
@@ -709,15 +756,25 @@ agent_of() {
 # comment that fails leaves it: the tab may be finished (its agent exited) or have a silent agent in front, so no
 # later run would find it as a recovery shell, but every later run finds the label and posts the comment then. Its
 # ticket stays claimed: the lost session may have left work a fresh agent would not know about.
+# The resources agent has no ticket: it gets the label alone. An orchestrator's ticket is its effort.
 stuck() {
-	local t=$1 where=$2 ticket=$3 cause=$4
+	local t=$1 where=$2 ticket=$3 cause=$4 role=${5:-}
 	if $dry_run; then
-		echo "$where: cannot come back, $cause: $ticket"
+		echo "$where: cannot come back, $cause${ticket:+: $ticket}"
+		return 0
+	fi
+	if [[ -z $ticket ]]; then
+		hc label "$t" "karakuri.stuck=$cause" >/dev/null 2>&1 || true
+		echo "$where: cannot come back, $cause"
 		return 0
 	fi
 	hc label "$t" "karakuri.stuck=$cause" karakuri.stuck.comment=pending >/dev/null 2>&1 || true
-	if tell "$t" "$where" "$ticket" "$cause"; then
-		echo "$where: cannot come back, $cause; said so on $ticket, which stays claimed"
+	if tell "$t" "$where" "$ticket" "$cause" "$role"; then
+		if [[ $role == orchestrator ]]; then
+			echo "$where: cannot come back, $cause; said so on its effort, $ticket"
+		else
+			echo "$where: cannot come back, $cause; said so on $ticket, which stays claimed"
+		fi
 	else
 		echo "$where: cannot come back, $cause; its ticket cannot be told yet, the next run tries again: $ticket" >&2
 		failed=1
@@ -726,18 +783,40 @@ stuck() {
 
 # The comment on the ticket of a tab that cannot come back, and the pending mark off once it is posted.
 tell() {
-	local t=$1 where=$2 ticket=$3 cause=$4 body
+	local t=$1 where=$2 ticket=$3 cause=$4 role=${5:-} body
 	[[ $ticket =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)$ ]] || return 1
-	body="karakuri could not bring back the agent of this ticket's tab on $(uname -n), $where: $cause. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
+	if [[ $role == orchestrator ]]; then
+		body="karakuri could not bring back the orchestrator of this effort on $(uname -n), $where: $cause. The next \`karakuri fanout\` for this effort starts a new orchestrator; resume this one's session by hand to keep what it knew."
+	else
+		body="karakuri could not bring back the agent of this ticket's tab on $(uname -n), $where: $cause. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
+	fi
 	gh issue comment "${BASH_REMATCH[2]}" -R "${BASH_REMATCH[1]}" --body "$body" >/dev/null || return 1
 	hc label "$t" karakuri.stuck.comment= >/dev/null 2>&1 || true
 }
 
-# Whether a lost role tab's work still wants its agent, by the kind of role (its ticket, and its role label): a
-# ticket's role while the ticket is open and assigned to me; closed or no longer mine, the sweep ends it (a dry run
-# only says so). A role with no ticket has no rule yet, and is left as it is.
+# Whether a lost role tab's work still wants its agent, by the kind of role (its ticket, and its role label): the
+# resources agent always; an orchestrator while its effort (its ticket here) is open; a ticket's role while the ticket
+# is open and assigned to me. Closed or no longer mine, the sweep ends it (a dry run only says so). Another role with
+# no ticket has no rule, and is left as it is.
 wanted_back() {
-	local where=$1 ticket=$2
+	local where=$1 ticket=$2 role=$3
+	case $role in
+	resources) return 0 ;;
+	orchestrator)
+		[[ -n $ticket ]] || return 1
+		read_ticket "$ticket"
+		case $whose in
+		open) return 0 ;;
+		closed) return 1 ;;
+		*)
+			echo "$where: left for the next run, cannot read $ticket" >&2
+			failed=1
+			return 1
+			;;
+		esac
+		;;
+	*) ;;
+	esac
 	[[ -n $ticket ]] || return 1
 	read_ticket "$ticket" true
 	case $whose in
@@ -756,14 +835,16 @@ wanted_back() {
 	esac
 }
 
-# Brings back the agents of the role tabs that show a recovery shell: every effort's (no argument) or one effort's.
-# A tab comes back when its ticket is open and assigned to me; hitl without limit, the others while fewer than
-# --max-working agents work, counting those resumed here. Each comes back in the terminal it had: the role's own
+# Brings back the agents of the role tabs that show a recovery shell: every effort's (no argument) or one effort's,
+# and the machine's resources agent in either case. A tab comes back when wanted_back says so; hitl, the orchestrator
+# and the resources agent without limit, the others while fewer than --max-working agents work, counting those
+# resumed here. Each comes back in the terminal it had: the role's own
 # command with --resume <session>, exec'ed in the shell's place, so that the tab closes when the agent exits.
 resumed=0
+resumed_outside=0
 templates=""
 resume_tabs() {
-	local effort=$1 t rec labels ticket where cause role command agent session cwd hitl line now outcome i
+	local effort=$1 t rec labels ticket where cause role command agent session cwd kind capped line now outcome i
 	for t in "${addresses[@]}"; do
 		[[ $t != "${HC_TERMINAL_ID:-}" ]] || continue
 		rec=$(hc get "$t" --json 2>/dev/null) || continue
@@ -772,13 +853,17 @@ resume_tabs() {
 		ticket=$(jq -r '.["karakuri.ticket"] // empty' <<<"$labels")
 		role=$(jq -r '.["karakuri.role"] // empty' <<<"$labels")
 		[[ -n $ticket || -n $role ]] || continue
-		[[ -z $effort || $(jq -r '.["karakuri.effort"] // empty' <<<"$labels") == "$effort" ]] || continue
+		# The machine's resources agent belongs to no effort: every run brings it back.
+		[[ -z $effort || $role == resources || $(jq -r '.["karakuri.effort"] // empty' <<<"$labels") == "$effort" ]] ||
+			continue
+		# An orchestrator's ticket is its effort: it comes back while the effort is open, and is told on it.
+		[[ -n $ticket || $role != orchestrator ]] || ticket=$(jq -r '.["karakuri.effort"] // empty' <<<"$labels")
 		where=$(where_of "$t")
 		cause=$(jq -r '.["karakuri.stuck"] // empty' <<<"$labels")
 		if [[ -n $cause ]]; then
 			if [[ $(jq -r '.["karakuri.stuck.comment"] // empty' <<<"$labels") != pending ]] || $dry_run; then
-				echo "$where: left as it is, it could not come back ($cause): $ticket"
-			elif tell "$t" "$where" "$ticket" "$cause"; then
+				echo "$where: left as it is, it could not come back ($cause)${ticket:+: $ticket}"
+			elif tell "$t" "$where" "$ticket" "$cause" "$role"; then
 				echo "$where: left as it is, it could not come back ($cause); said so on $ticket now"
 			else
 				echo "$where: left as it is, it could not come back ($cause); its ticket cannot be told yet: $ticket" >&2
@@ -791,7 +876,7 @@ resume_tabs() {
 		# After a restart the template field is empty: the role is karakuri's own label.
 		[[ -n $role ]] || role=$(jq -r '.template // empty' <<<"$rec")
 		if [[ -z $role ]]; then
-			stuck "$t" "$where" "$ticket" "no role recorded (no karakuri.role label)"
+			stuck "$t" "$where" "$ticket" "no role recorded (no karakuri.role label)" "$role"
 			continue
 		fi
 		# The role's command as its template has it now: the same launcher, flags and model.
@@ -803,34 +888,43 @@ resume_tabs() {
 		}
 		command=$(jq -r --arg role "$role" '[.templates[]? | select(.name == $role) | .command][0] // empty' <<<"$templates")
 		if [[ -z $command ]]; then
-			stuck "$t" "$where" "$ticket" "no template for its role, $role"
+			stuck "$t" "$where" "$ticket" "no template for its role, $role" "$role"
 			continue
 		fi
 		agent=$(agent_of "$command")
 		if [[ $agent != claude ]]; then
-			stuck "$t" "$where" "$ticket" "its role, $role, runs $agent, which karakuri cannot resume"
+			stuck "$t" "$where" "$ticket" "its role, $role, runs $agent, which karakuri cannot resume" "$role"
 			continue
 		fi
 		session=$(jq -r '.["karakuri.claude.session"] // empty' <<<"$labels")
 		if [[ ! $session =~ ^[A-Za-z0-9-]+$ ]]; then
-			stuck "$t" "$where" "$ticket" "no Claude session recorded (no karakuri.claude.session label)"
+			stuck "$t" "$where" "$ticket" "no Claude session recorded (no karakuri.claude.session label)" "$role"
 			continue
 		fi
 		# The folder the agent ran in: gone, the line's cd would fail and leave the shell bare for good.
 		cwd=$(jq -r '.cwd // empty' <<<"$rec")
 		if [[ -z $cwd || ! -d $cwd ]]; then
-			stuck "$t" "$where" "$ticket" "its folder, ${cwd:-unrecorded}, is gone"
+			stuck "$t" "$where" "$ticket" "its folder, ${cwd:-unrecorded}, is gone" "$role"
 			continue
 		fi
-		hitl=false
-		[[ $role != hitl ]] || hitl=true
-		if ! $hitl && ((working + afk >= max_working)); then
+		# What it is told, and whether the cap holds it back: hitl, the orchestrator and the resources agent come back
+		# without limit.
+		kind=afk
+		capped=true
+		case $role in
+		hitl | orchestrator | resources)
+			kind=$role
+			capped=false
+			;;
+		*) ;;
+		esac
+		if $capped && ((working + afk >= max_working)); then
 			echo "$where: left for a later run, $((working + afk)) agents working (--max-working $max_working): $ticket"
 			continue
 		fi
 		if $dry_run; then
-			echo "$where: would resume $role on its session $session: $ticket"
-			$hitl || afk=$((afk + 1))
+			echo "$where: would resume $role on its session $session${ticket:+: $ticket}"
+			! $capped || afk=$((afk + 1))
 			continue
 		fi
 		# The shell must be in front before it can take the line: a restarted core starts it after the record.
@@ -838,7 +932,7 @@ resume_tabs() {
 			hc get "$t" --json 2>/dev/null | jq -e '.foreground.pid != null' >/dev/null && break
 			sleep 0.2
 		done
-		line="cd $(printf '%q' "$cwd") && exec $command --resume $session $(printf '%q' "$(message "$hitl" "$ticket")")"
+		line="cd $(printf '%q' "$cwd") && exec $command --resume $session $(printf '%q' "$(message "$kind" "$ticket")")"
 		hc label "$t" herdr.seen=0 >/dev/null 2>&1 || true
 		outcome=unsent
 		if hc send "$t" "$line" >/dev/null 2>&1; then
@@ -863,21 +957,25 @@ resume_tabs() {
 		fi
 		case $outcome in
 		up)
-			echo "$where: resumed $role on its session $session: $ticket"
+			echo "$where: resumed $role on its session $session${ticket:+: $ticket}"
 			resumed=$((resumed + 1))
-			$hitl || afk=$((afk + 1))
+			if $capped; then
+				afk=$((afk + 1))
+			else
+				[[ $role == hitl ]] || resumed_outside=$((resumed_outside + 1))
+			fi
 			;;
 		exited*)
-			stuck "$t" "$where" "$ticket" "its agent exited at once (exit ${outcome#exited }) when resumed on its session $session"
+			stuck "$t" "$where" "$ticket" "its agent exited at once (exit ${outcome#exited }) when resumed on its session $session" "$role"
 			;;
 		silent)
-			stuck "$t" "$where" "$ticket" "its agent, resumed on its session $session, reported nothing for $watch_s s (stopped at a screen?)"
+			stuck "$t" "$where" "$ticket" "its agent, resumed on its session $session, reported nothing for $watch_s s (stopped at a screen?)" "$role"
 			;;
 		pending)
-			echo "$where: still a bare shell $watch_s s after the resume was typed; the next run tries again: $ticket"
+			echo "$where: still a bare shell $watch_s s after the resume was typed; the next run tries again${ticket:+: $ticket}"
 			;;
 		*)
-			echo "$where: its shell did not take the resume (hc send failed); the next run tries again: $ticket"
+			echo "$where: its shell did not take the resume (hc send failed); the next run tries again${ticket:+: $ticket}"
 			;;
 		esac
 	done
@@ -937,19 +1035,6 @@ if [[ -z $space ]]; then
 	fi
 fi
 
-# Room under --max-agents: every live Claude Code session in any herdr space counts against it, idle (done) ones too,
-# and so do the agents this run resumed. The cap on working agents counts every terminal whose agent reports working,
-# whoever started it, and the researchers and implementers this run resumed.
-running=$((running + resumed))
-room=$((max_agents - running))
-((room > 0)) || room=0
-echo "agents: $running alive, at most $max_agents, room for $room"
-echo "working: $((working + afk)), researcher and implementer start while fewer than $max_working"
-if ((room == 0)); then
-	echo "$prog: no room for another agent (--max-agents $max_agents); nothing opened"
-	finish
-fi
-
 # Where roles on a repo start: --cwd, else that repo's clone.
 folder_of() {
 	if [[ -n $cwd ]]; then
@@ -967,6 +1052,89 @@ new_note=""
 if $new_space; then new_note=", new"; fi
 echo "space: ${space_name:-(unnamed)} ($space$new_note)"
 echo "folder: $folder"
+
+# The first live agent carrying every label given, if any: a live terminal whose agent reports a status, as
+# `karakuri msg` finds its addressees. The bare shell left once an agent exits is not one.
+live_agent() {
+	local args=() l
+	for l in "$@"; do args+=(--label "$l"); done
+	hc ls --json "${args[@]}" |
+		jq -r '[.terminals[]? | select(.state == "live" and .status != null) | .address][0] // empty'
+}
+
+# Starts a role outside the caps in a tab named after it, from its template, in the effort's clone (a clone, so that
+# `karakuri trust-clone` takes the agent past its trust dialog): start_outside <role> <space> <space name> <space new>
+# <task> [<label>...]. One that does not start, or does not take its task, is ended and reported; the run goes on.
+start_outside() {
+	local role=$1 sp=$2 sp_name=$3 sp_new=$4 task=$5 tab out terminal why
+	shift 5
+	if $dry_run; then
+		echo "$role: would start it in $sp_name / $role"
+		return 0
+	fi
+	tab=$(new_id tb)
+	if ! out=$(hc run --bg --keep --no-parent --json --cwd "$folder" --label "herdr.space=$sp" --label "herdr.tab=$tab" \
+		--label herdr.seen=0 --label "karakuri.role=$role" "$@" -- "$role" "$task"); then
+		echo "$role: did not start" >&2
+		failed=1
+		return 0
+	fi
+	terminal=$(jq -r .address <<<"$out")
+	if [[ $(jq -r '.first_message.sent // false' <<<"$out") != true ]]; then
+		why=$(jq -r '.first_message.reason // "no reason given"' <<<"$out")
+		hc kill "$terminal" >/dev/null 2>&1 || true
+		hc rm "$terminal" >/dev/null 2>&1 || true
+		echo "$role: did not take its task ($why); ended" >&2
+		failed=1
+		return 0
+	fi
+	echo "$role: $sp_name / $role ($terminal), started"
+	add_tab "$sp" "$sp_name" "$folder" "$sp_new" "$tab" "$role" "$terminal"
+}
+
+# The effort's orchestrator first, then the machine's resources agent, each when none is live. The orchestrator's task
+# is the effort, then the standing words, their placeholders filled for the effort.
+found=$(live_agent karakuri.role=orchestrator "karakuri.effort=$effort_url") || die "cannot list the terminals of herdr-core"
+if [[ -n $found ]]; then
+	echo "orchestrator: $(where_of "$found"), live"
+else
+	standing=${prompt//\{map\}/$effort_url}
+	standing=${standing//\{url\}/$effort_url}
+	standing=${standing//\{number\}/$map_number}
+	task=$effort_url
+	[[ -z $standing ]] || task+=$'\n\n'"$standing"
+	run_labels=(--label "karakuri.effort=$effort_url")
+	[[ -z $prompt ]] || run_labels+=(--label "karakuri.prompt=$prompt")
+	start_outside orchestrator "$space" "${space_name:-(unnamed)}" "$new_space" "$task" "${run_labels[@]}"
+fi
+found=$(live_agent karakuri.role=resources) || die "cannot list the terminals of herdr-core"
+if [[ -n $found ]]; then
+	echo "resources: $(where_of "$found"), live"
+else
+	# The space karakuri, made when the document has none.
+	kspace=$(jq -r '[(.value.spaces // [])[] | select(.name == "karakuri") | .id][0] // empty' <<<"$doc")
+	knew=false
+	[[ -n $kspace ]] || {
+		kspace=$(new_id sp)
+		knew=true
+	}
+	start_outside resources "$kspace" karakuri "$knew" "Measure this machine now, then answer the orchestrators as they write to you."
+fi
+
+# Room under --max-agents: every live Claude Code session in any herdr space counts against it, idle (done) ones too,
+# and so do the agents this run resumed. The cap on working agents counts every terminal whose agent reports working,
+# whoever started it, and the researchers and implementers this run resumed. The orchestrators and the resources
+# agent count against neither.
+running=$((running + resumed - resumed_outside))
+room=$((max_agents - running))
+((room > 0)) || room=0
+echo "agents: $running alive, at most $max_agents, room for $room"
+echo "working: $((working + afk)), researcher and implementer start while fewer than $max_working"
+if ((room == 0)); then
+	echo "$prog: no room for another agent (--max-agents $max_agents); nothing opened"
+	finish
+fi
+
 started=0
 for line in "${frontier[@]}"; do
 	number=$(jq -r .number <<<"$line")
@@ -1053,9 +1221,6 @@ for line in "${frontier[@]}"; do
 	echo "$name: $role in $terminal, $url"
 	started=$((started + 1))
 	[[ $role == hitl ]] || afk=$((afk + 1))
-	pane=$(new_id p)
-	tabs=$(jq -c --arg tab "$tab" --arg name "$name" --arg pane "$pane" --arg terminal "$terminal" \
-		--arg number "$number" --arg repo "$issue_repo" \
-		'. + [{tab: $tab, name: $name, pane: $pane, terminal: $terminal, number: $number, repo: $repo}]' <<<"$tabs")
+	add_tab "$space" "$space_name" "$folder" "$new_space" "$tab" "$name" "$terminal" "$number" "$issue_repo"
 done
 finish

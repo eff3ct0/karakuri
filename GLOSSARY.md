@@ -21,13 +21,14 @@ ticket the table gives no role gets no tab.
 Running `karakuri fanout <effort>`: one tab per frontier ticket that has a role, in the effort's own space.
 
 **Refill**:
-`karakuri fanout` with no arguments, run from one of an effort's tabs once its ticket is done: it spreads what the
-effort's frontier holds by then, with the words the first spread was given.
+`karakuri fanout` with no arguments, run from one of an effort's tabs: it spreads what the effort's frontier holds by
+then, with the words the first spread was given. The effort's orchestrator runs it once a tab tells it its ticket is
+done; a tab runs it itself only when no orchestrator is live.
 
 **Sweep**:
 What every run of `karakuri fanout` (and `karakuri resume`) does first: the tabs of closed tickets whose agent has
 been idle or done for an hour end and leave the `herdr-app` document, and so do recovery shells whose ticket is closed
-or no longer assigned to you, at once.
+or no longer assigned to you, at once. An orchestrator's ticket is its effort.
 
 **Recovery shell**:
 What herdr-core leaves in a kept terminal whose program is gone, after a restart of the core (a reboot) or a lost
@@ -64,11 +65,17 @@ terminal: `orchestrator`, `resources`, or a working role.
 
 **Orchestrator**:
 The agent of one effort that a person talks to: it keeps the effort moving, answers its workers or passes their
-questions on, and asks the resources agent before it spreads. One per effort, in the effort's space.
+questions on, and asks the resources agent before it spreads. One per effort, in the tab `orchestrator` of the
+effort's space, which `karakuri fanout` starts first when the effort has no live one.
 
 **Resources agent**:
 The one agent of a machine that watches its memory, pressure and slots, answers orchestrators' requests for capacity
-and asks them, never workers, to hold heavy work.
+and asks them, never workers, to hold heavy work. In the tab `resources` of the space `karakuri`, which
+`karakuri fanout` starts when none is live.
+
+**Outside the caps**:
+The orchestrators and the resources agent: `karakuri fanout` and `karakuri resume` start them past `--max-agents` and
+`--max-working`, and count them against neither.
 
 **Live agent**:
 A live herdr-core terminal whose agent reports a status to the core; not the bare shell left in a terminal once its

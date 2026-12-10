@@ -3,6 +3,7 @@
 # HC_SESSION, HOME and XDG paths), with fake gh, grove, role templates and agents. Never touches a live core: the
 # scratch core's socket is checked to be under the scratch folder before anything runs.
 #   test.sh <fanout.sh> <herdr-core>
+# `karakuri msg` (msg.sh beside fanout.sh) runs between the tabs it starts, to show that they find each other.
 # shellcheck disable=SC2312,SC2310,SC2016 # each check compares the output of what it runs: a command that fails fails the
 # check; backticks in single quotes are text for the agents
 set -euo pipefail
@@ -85,7 +86,7 @@ exec "$REAL_CORE" "$@"
 EOF
 
 # gh: every issue in one file, each sub-issue naming its parent; claims are written back. The wayfinder map
-# acme/widgets#1, the plain parent acme/widgets#10 and acme/widgets#20.
+# acme/widgets#1, the plain parents acme/widgets#10, acme/widgets#20 and acme/widgets#30.
 w=https://github.com/acme/widgets/issues
 jq -n --arg w "$w" '
   def issue($n; $title; $labels): {number: $n, html_url: "\($w)/\($n)", title: $title, state: "open", assignees: [],
@@ -102,7 +103,9 @@ jq -n --arg w "$w" '
    (issue(11; "Fix it"; ["ready-for-agent"]) | .parent = "\($w)/10"),
    (issue(12; "Ask"; ["needs-info"]) | .parent = "\($w)/10"),
    (issue(20; "Gone"; []) | del(.parent)),
-   (issue(21; "Lone"; ["ready-for-agent"]) | .parent = "\($w)/20")]' >"$T/fix/issues.json"
+   (issue(21; "Lone"; ["ready-for-agent"]) | .parent = "\($w)/20"),
+   (issue(30; "Busy"; []) | del(.parent)),
+   (issue(31; "Later"; ["ready-for-agent"]) | .parent = "\($w)/30")]' >"$T/fix/issues.json"
 cat >"$T/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # Untraced: kcov's trace of a multi-line command, when it measures coverage, would reach what the script reads.
@@ -184,10 +187,16 @@ template() {
 	printf -- '---\nname: %s\ndescription: test role %s\ncommand: %s %s\n---\nRole: `%s`.\n' "$1" "$1" "$2" "$1" "$1" \
 		>"$T/config/herdr-core/templates/$1.md"
 }
-for role in hitl researcher implementer; do template "$role" fakeagent; done
+for role in hitl researcher implementer orchestrator resources; do template "$role" fakeagent; done
 
 hc() { "${E[@]}" "$core" "$@"; }
 run() { "${E[@]}" bash "$fanout" "$@"; }
+# karakuri msg, sent from the terminal given.
+msg() {
+	local me=$1
+	shift
+	"${E[@]}" HC_TERMINAL_ID="$me" bash "${fanout%/*}/msg.sh" "$@"
+}
 doc() { echo '{"jsonrpc":"2.0","id":1,"method":"doc.get","params":{"name":"herdr-app"}}' | hc connect | jq -c 'select(.id == 1) | .result'; }
 issue() { jq -c --arg url "$w/$1" '.[] | select(.html_url == $url)' "$T/fix/issues.json"; }
 claimed() { jq -c '[.[] | select(.assignees == [{"login": "me"}]) | .html_url | ltrimstr("https://github.com/")]' "$T/fix/issues.json"; }
@@ -255,6 +264,9 @@ check "a grilling ticket goes to hitl, a research ticket to researcher" \
 	test "$(grep 'would claim' <<<"$out" | sed 's/.* and start \([a-z]*\):.*/\1/' | tr '\n' ' ')" = "implementer hitl researcher "
 check "a ticket with no role is reported with its labels" \
 	grep -qxF "#8 Untyped: not spread, no role for its labels (needs-triage): $w/8" <<<"$out"
+check "dry run would start the effort's orchestrator first, in its space" \
+	test "$(grep -m 1 -n ': would ' <<<"$out")" = "$(grep -n -xF 'orchestrator: would start it in work / orchestrator' <<<"$out")"
+check "and the machine's resources agent, in the space karakuri" grep -qxF 'resources: would start it in karakuri / resources' <<<"$out"
 check "dry run claims nothing" test "$(grep -c 'issue edit' "$T/gh.log" || true)" = 0
 check "dry run starts nothing" test "$(hc ls --json | jq '.terminals | length')" = 0
 check "dry run writes nothing" test "$(doc | jq .version)" = 1
@@ -277,12 +289,31 @@ space=$(jq -c '.value.spaces[] | select(.name == "work")' <<<"$d")
 work=$(jq -r .id <<<"$space")
 check "a space named work" test -n "$space"
 check "its folder is grove's clone" test "$(jq -r .folder <<<"$space")" = "$T/work"
-check "the tabs named #<n> <title>, cut at a word to fit 28 characters, in map order" \
-	test "$(jq -c '[.tabs[].name]' <<<"$space")" = '["#2 Spread prepared work by","#6 Names","#7"]'
+check "the orchestrator's tab first, then the tabs named #<n> <title>, cut at a word to fit 28 characters, in map order" \
+	test "$(jq -c '[.tabs[].name]' <<<"$space")" = '["orchestrator","#2 Spread prepared work by","#6 Names","#7"]'
 check "the space already there is unchanged" test "$(jq -c '.value.spaces[] | select(.id == "spseed")' <<<"$d")" = "$seeded"
 check "the three tickets claimed, the one without a role not" test "$(claimed)" = '["acme/widgets/issues/2","acme/widgets/issues/6","acme/widgets/issues/7"]'
 check "reports the one without a role" grep -qF "#8 Untyped: not spread, no role" <<<"$out"
-for t in $(jq -r '.tabs[].root.children[0].content.terminal' <<<"$space"); do
+orch=$(jq -r '.tabs[0].root.children[0].content.terminal' <<<"$space")
+check "reports the orchestrator's tab" grep -qxF "orchestrator: work / orchestrator ($orch), started" <<<"$out"
+rec=$(hc get "$orch" --json)
+check "the orchestrator: labelled with its space, its tab, its effort and its role, and no ticket" \
+	test "$(jq -c '.labels | [.["herdr.space"], .["herdr.tab"], .["karakuri.effort"], .["karakuri.role"], .["karakuri.ticket"], .["karakuri.prompt"]]' <<<"$rec")" = "[\"$work\",$(jq -c '.tabs[0].id' <<<"$space"),\"$w/1\",\"orchestrator\",null,null]"
+check "the orchestrator: its template, started kept and without a parent, in grove's clone" \
+	test "$(jq -c '[.template, .keep, .parent]' <<<"$rec") $(agent_args "$orch" | head -n 1)" = "[\"orchestrator\",true,null] $T/work"
+check "the orchestrator: its first message is its body and the effort" input_is "$orch" "$(first_message orchestrator "$w/1")"
+kspace=$(jq -c '.value.spaces[] | select(.name == "karakuri")' <<<"$d")
+res=$(jq -r '.tabs[0].root.children[0].content.terminal' <<<"$kspace")
+check "the space karakuri, made in the effort's clone, with the one tab resources" \
+	test "$(jq -c '[.folder, [.tabs[].name]]' <<<"$kspace")" = "[\"$T/work\",[\"resources\"]]"
+check "reports the resources agent's tab" grep -qxF "resources: karakuri / resources ($res), started" <<<"$out"
+rec=$(hc get "$res" --json)
+check "the resources agent: labelled with its space, its tab and its role, no effort nor ticket" \
+	test "$(jq -c '.labels | [.["herdr.space"], .["herdr.tab"], .["karakuri.role"], .["karakuri.effort"], .["karakuri.ticket"]]' <<<"$rec")" = "[$(jq -c '.id' <<<"$kspace"),$(jq -c '.tabs[0].id' <<<"$kspace"),\"resources\",null,null]"
+check "the resources agent: its template, kept" test "$(jq -c '[.template, .keep]' <<<"$rec")" = '["resources",true]'
+check "the resources agent: its first message is its body and its task" \
+	input_is "$res" "$(first_message resources "Measure this machine now, then answer the orchestrators as they write to you.")"
+for t in $(jq -r '.tabs[1:][].root.children[0].content.terminal' <<<"$space"); do
 	rec=$(hc get "$t" --json)
 	tab=$(jq -c --arg t "$t" '.tabs[] | select(.root.children[0].content.terminal == $t)' <<<"$space")
 	n=$(jq -r '.name | ltrimstr("#") | split(" ")[0]' <<<"$tab")
@@ -299,11 +330,36 @@ done
 check "#2 is an implementer, #6 hitl, #7 a researcher" \
 	test "$(for n in 2 6 7; do hc get "$(labelled "karakuri.ticket=$w/$n")" --json | jq -r '.labels["karakuri.role"]'; done | tr '\n' ' ')" = "implementer hitl researcher "
 
+echo "=== karakuri msg between the tabs it started"
+impl=$(labelled "karakuri.ticket=$w/2")
+out=$(msg "$impl" orchestrator need a decision: "A or B?")
+check "a worker reaches its effort's orchestrator" test "$out" = "sent to $orch"
+check "which gets it with the worker's tab and role" \
+	input_is "$orch" "$(first_message orchestrator "$w/1")"$'\n'"<hc from=\"$impl implementer\">[from work/#2 Spread prepared work by implementer] need a decision: A or B?</hc>"
+out=$(msg "$orch" resources "may I spread 3 more agents?")
+check "the orchestrator reaches the resources agent" test "$out" = "sent to $res"
+check "which gets it from the orchestrator's tab" \
+	input_is "$res" "$(first_message resources "Measure this machine now, then answer the orchestrators as they write to you.")"$'\n'"<hc from=\"$orch orchestrator\">[from work/orchestrator orchestrator] may I spread 3 more agents?</hc>"
+out=$(msg "$res" "$orch" "hold heavy work")
+check "the resources agent answers the orchestrator's terminal" test "$out" = "sent to $orch"
+stray=$(hc run --bg --json --label karakuri.role=implementer --label "karakuri.effort=$w/99" -- fakeagent | jq -r .address)
+waitfor "$T/agent-$stray"
+set +e
+out=$(msg "$stray" orchestrator "anyone?" 2>&1)
+status=$?
+set -e
+check "an effort with no live orchestrator: exit 3, and nothing sent" \
+	test "$status:$out" = "3:karakuri msg: no live orchestrator for the effort $w/99; nothing sent"
+hc kill "$stray" >/dev/null
+hc rm "$stray" >/dev/null
+
 echo "=== again: nothing new with a role"
 v=$(doc | jq .version)
 out=$(run --space work acme/widgets#1)
 echo "$out"
 check "reports the ticket left" grep -qF "#8 Untyped: not spread" <<<"$out"
+check "names the live orchestrator, and starts no other" grep -qxF "orchestrator: work / orchestrator ($orch), live" <<<"$out"
+check "names the live resources agent, and starts no other" grep -qxF "resources: karakuri / resources ($res), live" <<<"$out"
 check "writes nothing" test "$(doc | jq .version)" = "$v"
 
 echo "=== a refill from one of the effort's tabs: its effort and its words, while the app writes the document first"
@@ -320,10 +376,10 @@ out=$("${E[@]}" HC_TERMINAL_ID="$host" bash "$fanout")
 echo "$out"
 d=$(doc)
 check "the race happened" test ! -e "$T/race"
-check "the tabs go into the effort's space, found by label" \
-	test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs[].name]' <<<"$d")" = '["#2 Spread prepared work by","#6 Names","#7","#2 Spread prepared work by","#6 Names","#7"]'
-check "no other new space" test "$(jq '.value.spaces | length' <<<"$d")" = 2
-t=$(jq -r --arg id "$work" '.value.spaces[] | select(.id == $id) | .tabs[3].root.children[0].content.terminal' <<<"$d")
+check "the tabs go into the effort's space, found by label, with its one orchestrator" \
+	test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs[].name]' <<<"$d")" = '["orchestrator","#2 Spread prepared work by","#6 Names","#7","#2 Spread prepared work by","#6 Names","#7"]'
+check "no other new space" test "$(jq '.value.spaces | length' <<<"$d")" = 3
+t=$(jq -r --arg id "$work" '.value.spaces[] | select(.id == $id) | .tabs[4].root.children[0].content.terminal' <<<"$d")
 check "the words come after the task, placeholders filled" \
 	input_is "$t" "$(first_message implementer "$(wayfinder_task 2)"$'\n\n'"Sí a todas las recomendaciones: \"#2\" de $w/1, \$HOME
 y otra línea")"
@@ -333,7 +389,7 @@ echo "=== --space for an effort that has one"
 unclaim
 run --space elsewhere --limit 1 acme/widgets#1
 d=$(doc)
-check "the effort's space wins" test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs | length]' <<<"$d")" = '[7]'
+check "the effort's space wins" test "$(jq -c --arg id "$work" '[.value.spaces[] | select(.id == $id) | .tabs | length]' <<<"$d")" = '[8]'
 check "no space named elsewhere" test "$(jq '[.value.spaces[] | select(.name == "elsewhere")] | length' <<<"$d")" = 0
 
 echo "=== another effort, by the name of a space that holds this one's tabs"
@@ -354,6 +410,43 @@ t=$(labelled "karakuri.ticket=$w/11")
 check "#11 started as implementer" test "$(hc get "$t" --json | jq -r .template)" = implementer
 check "with the implement skill" input_is "$t" "$(first_message implementer "/mattpocock-skills:implement $w/11"$'\n\n'"$rule")"
 check "#12 (needs-info) is left" grep -qxF "#12 Ask: not spread, no role for its labels (needs-info): $w/12" <<<"$out"
+plans=$(doc | jq -c '.value.spaces[] | select(.name == "plans")')
+check "another effort gets an orchestrator of its own, first in its space" \
+	test "$(jq -c '[.tabs[].name]' <<<"$plans")" = '["orchestrator","#11 Fix it"]'
+check "labelled with its effort" test "$(labelled "karakuri.effort=$w/10" | wc -w) $(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/10" | jq '.terminals | length')" = "2 1"
+check "one resources agent for the machine: the one already there" \
+	test "$(grep -cxF "resources: karakuri / resources ($res), live" <<<"$out") $(labelled karakuri.role=resources)" = "1 $res"
+
+echo "=== the orchestrator and the resources agent are outside the caps"
+# 14 agents at work besides the orchestrators and the resources agent, which herdr-core lists as working Claude Code
+# sessions too: they count against neither cap.
+jq -n --arg o "$orch" --arg r "$res" '{terminals: ([range(14) | {address: "f\(.)", agent: "claude-code", state: "live", status: "working"}]
+  + [$o, $r | {address: ., agent: "claude-code", state: "live", status: "working"}])}' >"$T/ls.json"
+out=$(run --dry-run --space busy acme/widgets#30)
+echo "$out"
+check "they are not counted" grep -qx 'agents: 14 alive, at most 16, room for 2' <<<"$out"
+check "nor counted as working" grep -qx 'working: 14, researcher and implementer start while fewer than 6' <<<"$out"
+jq '.terminals += [range(2) | {address: "u\(.)", agent: "claude-code", state: "live", status: "done"}]' "$T/ls.json" >"$T/ls.new"
+mv "$T/ls.new" "$T/ls.json"
+lines=$(wc -l <"$T/gh.log")
+set +e
+out=$(run --space busy acme/widgets#30 2>&1)
+status=$?
+set -e
+echo "$out"
+check "a full machine opens no ticket, and exits 0" test "$status" = 0
+check "says there is no room" grep -qF 'no room for another agent (--max-agents 16); nothing opened' <<<"$out"
+check "claims nothing" test -z "$(edits_since "$lines")"
+borch=$(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/30" | jq -r '.terminals[0].address')
+check "but starts the effort's orchestrator" grep -qxF "orchestrator: busy / orchestrator ($borch), started" <<<"$out"
+check "in its new space" test "$(doc | jq -c '[.value.spaces[] | select(.name == "busy") | .tabs[].name]')" = '["orchestrator"]'
+rm "$T/ls.json"
+out=$(run --space busy acme/widgets#30)
+echo "$out"
+check "once per effort: the next run finds it live" grep -qxF "orchestrator: busy / orchestrator ($borch), live" <<<"$out"
+check "and spreads the ticket" grep -qF "#31 Later: implementer in" <<<"$out"
+check "one orchestrator for the effort" test "$(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/30" | jq '.terminals | length')" = 1
+check "one resources agent for the machine" test "$(labelled karakuri.role=resources)" = "$res"
 
 echo "=== a ticket claimed meanwhile"
 unclaim
@@ -366,7 +459,8 @@ check "only the other claimed" test "$(edits_since "$lines")" = "gh issue edit 6
 
 echo "=== the cap on working agents"
 unclaim
-jq -n '{terminals: [range(5) | {address: "t\(.)", agent: "claude-code", state: "live", status: "working"}]}' >"$T/ls.json"
+# The listed addresses are none of the scratch core's (t<n>), whose orchestrators and resources agent are not counted.
+jq -n '{terminals: [range(5) | {address: "f\(.)", agent: "claude-code", state: "live", status: "working"}]}' >"$T/ls.json"
 out=$(run --dry-run acme/widgets#1)
 echo "$out"
 check "counts the working ones" grep -qx 'working: 5, researcher and implementer start while fewer than 6' <<<"$out"
@@ -462,7 +556,7 @@ echo "=== --max-agents: every live Claude Code session counts, idle ones too"
 unclaim
 # 14 live Claude Code sessions: 2 at work and 12 done, idle but alive, holding their memory. What does not count: a
 # finished terminal and a shell.
-jq -n '{terminals: ([range(2) | {address: "t\(.)", agent: "claude-code", state: "live", status: "working"}]
+jq -n '{terminals: ([range(2) | {address: "f\(.)", agent: "claude-code", state: "live", status: "working"}]
   + [range(12) | {address: "td\(.)", agent: "claude-code", state: "live", status: "done"}]
   + [{address: "tf", agent: "claude-code", state: "finished"},
      {address: "tz", agent: "zsh", state: "live"}])}' >"$T/ls.json"
@@ -508,7 +602,10 @@ busy=$(quiet fakeworking --label "karakuri.ticket=$w/3")
 mine=$(quiet fakeagent)
 self=$(quiet fakeagent --label "karakuri.ticket=$w/3")
 ended=$(quiet true --label "karakuri.ticket=$w/3")
-for t in "$gone" "$open" "$busy" "$mine" "$self"; do touch "$T/old-$t"; done
+# Orchestrators, whose ticket is their effort: one of a closed effort, one of an open one, both quiet for an hour.
+ogone=$(quiet fakeagent --label karakuri.role=orchestrator --label "karakuri.effort=$w/3")
+oopen=$(quiet fakeagent --label karakuri.role=orchestrator --label "karakuri.effort=$w/20")
+for t in "$gone" "$open" "$busy" "$mine" "$self" "$ogone" "$oopen"; do touch "$T/old-$t"; done
 sleep 1
 # The swept terminal's tab, in a space of its own.
 d=$(doc)
@@ -519,14 +616,16 @@ jq -c --arg t "$gone" '{jsonrpc: "2.0", id: 1, method: "doc.set", params: {name:
 	hc connect >/dev/null
 out=$("${E[@]}" HC_TERMINAL_ID="$self" bash "$fanout" --dry-run acme/widgets#1)
 echo "$out"
-check "dry run names the quiet one and the finished one" test "$(grep 'would sweep' <<<"$out" | cut -d: -f1 | sort | tr '\n' ' ')" = "$(printf '%s\n' "$gone" "$ended" | sort | tr '\n' ' ')"
+check "dry run names the quiet one, the finished one and the orchestrator of the closed effort" \
+	test "$(grep 'would sweep' <<<"$out" | cut -d: -f1 | sort | tr '\n' ' ')" = "$(printf '%s\n' "$gone" "$ended" "$ogone" | sort | tr '\n' ' ')"
 check "dry run ends nothing" test "$(hc get "$gone" --json | jq -r .state)" = live
 out=$("${E[@]}" HC_TERMINAL_ID="$self" bash "$fanout" acme/widgets#1)
 echo "$out"
 check "the quiet one of a closed ticket is gone" test "$(hc get "$gone" --json 2>/dev/null | jq -r .state)" = ""
 check "the finished one is removed" test "$(hc get "$ended" --json 2>/dev/null | jq -r .state)" = ""
-for t in "$fresh" "$open" "$busy" "$mine" "$self"; do
-	check "$t stays: quiet less than an hour, open ticket, working, no ticket label, or the one running it" \
+check "the orchestrator of the closed effort is gone" test "$(hc get "$ogone" --json 2>/dev/null | jq -r .state)" = ""
+for t in "$fresh" "$open" "$busy" "$mine" "$self" "$oopen"; do
+	check "$t stays: quiet less than an hour, open ticket or effort, working, no ticket label, or the one running it" \
 		test "$(hc get "$t" --json | jq -r .state)" = live
 done
 check "its tab left the document, the rest stayed" \

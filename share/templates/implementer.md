@@ -12,9 +12,17 @@ on the tracker.
 - A change reaches @user@ as a pushed branch with a pull request, which @user@ merges. `eff3ct0/nixos-config` too:
   its `main` is applied every night at 04:00 with nobody reviewing, so a change there waits on its branch, and its
   pull request says what applying it needs.
-- When a step needs @user@ (sudo, a secret, an account, a decision), stop: put the exact checklist on screen and
-  post it as a comment on the ticket. The ticket stays claimed; wait here for @user@.
+- When a step needs @user@ (sudo, a secret, an account, a decision), or you are blocked, stop: post the exact
+  checklist as a comment on the ticket, put it on screen, and tell your orchestrator:
+  `karakuri msg orchestrator "<ticket URL>: needs <what>, see <comment URL>"`. The ticket stays claimed; wait here for
+  the answer, from your orchestrator or from @user@.
+- Anything outside your ticket, more work you are asked for included, goes to your orchestrator, the agent of this
+  effort's `orchestrator` tab, instead of being done: `karakuri msg orchestrator "<ticket URL>: <what>"`. Its
+  answers reach you as `<hc from="t7 orchestrator">[from <space>/orchestrator orchestrator] …</hc>`; write back with
+  `karakuri msg t7 "<answer>"`.
 - Finish the change as "Finishing a change" says. The comment that closes out the ticket (wayfinder's resolution,
   or your comment on the issue linking the pull request) carries the critic's verdict as it came, with the notice
   when it ran on your own model.
-- Once that comment is posted, refill the effort: run `karakuri fanout` with no arguments.
+- Once that comment is posted, tell your orchestrator, which refills the effort:
+  `karakuri msg orchestrator "<ticket URL>: done, <one line>"`. When it says no orchestrator is live (exit 3),
+  refill the effort yourself: run `karakuri fanout` with no arguments.

@@ -2,7 +2,8 @@
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
 which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with six subcommands in `libexec/`:
-`karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket,
+`karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket, after
+the effort's orchestrator and the machine's resources agent when they are not live,
 `karakuri resume` (`resume.sh`, which runs `fanout.sh --own-offers`, then `fanout.sh --resume`: fanout's own resume
 step), which brings back the agents a reboot or a killed process left as bare shells in those tabs and the Claude
 sessions of a person's own tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, `karakuri msg` (`msg.sh`), which
@@ -47,8 +48,9 @@ a GitHub issue, read it before changing behaviour.
     `.resumed`, `.stuck`, `.turn=resuming`, `herdr.seen`), the line it puts on a zsh prompt (`print -z`) or types
     into the shell (` cd <folder> && claude [--dangerously-skip-permissions] --resume <session> [<message>]`), and
     its report lines;
-  - `karakuri msg`: its exit codes, the labels it reads (`karakuri.role`, `karakuri.effort`, `herdr.space`,
-    `herdr.tab`) and the prefix it sends (`[from <space>/<tab> <role>]`);
+  - `karakuri msg`: its exit codes (3 when no addressee is live, 1 for any other failure), the labels it reads
+    (`karakuri.role`, `karakuri.effort`, `herdr.space`, `herdr.tab`) and the prefix it sends
+    (`[from <space>/<tab> <role>]`);
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
     `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
     `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
@@ -56,7 +58,8 @@ a GitHub issue, read it before changing behaviour.
     whose tab cannot come back, the line typed into a recovery shell (`cd <folder> && exec <role command> --resume
     <session> <message>`, the message naming the person as the package's `userName`, or `KARAKURI_USER_NAME`), the
     user unit `karakuri-resume`, the role templates `karakuri fanout` starts by name (`hitl`, `researcher`,
-    `implementer`), its lock (`$XDG_RUNTIME_DIR/karakuri-fanout.lock`), the slot folder
+    `implementer`, and outside its caps `orchestrator` and `resources`), the tabs `orchestrator` (in the effort's
+    space) and `resources` (in the space `karakuri`), its lock (`$XDG_RUNTIME_DIR/karakuri-fanout.lock`), the slot folder
     (`~/.local/state/agent-slots`, `AGENT_SLOT_DIR`), its `capacity` file and `AGENT_SLOT_HELD`;
   - `karakuri trust-clone <agent command…>`: the clones it trusts (`<root>/<owner>/<repo>` and their worktrees, the
     root being `KARAKURI_GIT_ROOT` or `~/git`), the entry it merges into Claude Code's global file
@@ -67,7 +70,8 @@ a GitHub issue, read it before changing behaviour.
     `nix/herdr-core/manifest.json`), and the user unit `herdr-core` that `programs.karakuri.core.enable` writes. A
     core bump is a new manifest here, which a machine gets by moving its `karakuri` input; the manifest is never
     older than any core a consuming machine runs, since saved state only moves forward;
-  - the role templates' names (`hitl`, `researcher`, `implementer`, `critic-codex`, `critic-claude`), their `command`
+  - the role templates' names (`hitl`, `researcher`, `implementer`, `critic-codex`, `critic-claude`, `orchestrator`,
+    `resources`), their `command`
     lines and bodies, and the section's text, which a machine's own checks may hold;
   - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout`,
     `karakuri msg`, `karakuri trust-clone` and `karakuri session-label` run the declared core, a runtime input of their scripts.
@@ -97,11 +101,12 @@ a GitHub issue, read it before changing behaviour.
   - `test/cli.bats`: the subcommands, and the aliases under their own names.
   - `test/fanout.bats` runs `test/fanout.sh`, which runs `libexec/fanout.sh` against a real herdr-core (the one on the
     PATH: the declared core, which `nix develop`, devenv and `nix flake check` put there) started in scratch folders,
-    with fake `gh`, `grove`, role templates and agents. It never touches a live core: it aborts unless the core's
-    socket is under its scratch folder.
+    with fake `gh`, `grove`, role templates and agents, the orchestrator and the resources agent among them, and runs
+    `libexec/msg.sh` between the tabs it starts. It never touches a live core: it aborts unless the core's socket is
+    under its scratch folder.
   - `test/resume.bats` runs `test/resume.sh`, which runs `libexec/resume.sh` and `libexec/fanout.sh` the same way
-    across a restart of that scratch core and a killed agent, with fake `gh`, `claude`, `codex` and
-    `karakuri trust-clone`. `KARAKURI_RESUME_WATCH` shortens the 60 s a resumed agent has to report.
+    across a restart of that scratch core and a killed agent, orchestrators and the resources agent included, with
+    fake `gh`, `claude`, `codex` and `karakuri trust-clone`. `KARAKURI_RESUME_WATCH` shortens the 60 s a resumed agent has to report.
   - `test/session-label.bats` runs `test/session-label.sh`: a stand-in `claude` runs the hook inside the terminals
     of a real herdr-core started in scratch folders, as `test/fanout.sh` starts it, for each event and each way
     Claude ends. Under kcov, the hook's trace goes through a file, since the core's terminals do not inherit kcov's
