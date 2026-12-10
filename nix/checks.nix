@@ -223,7 +223,9 @@ in
         $bin/herdr-fanout --help >herdr-fanout.txt
         grep -q '^Usage: herdr-fanout ' herdr-fanout.txt
         one=${hmOneAlias}/home-path/bin
-        [ -x "$one/karakuri" ] && [ -x "$one/agent-slot" ] && [ ! -e "$one/herdr-fanout" ]
+        [ -x "$one/karakuri" ]
+        [ -x "$one/agent-slot" ]
+        [ ! -e "$one/herdr-fanout" ]
         # The flake's alias packages hold their command alone.
         [ "$(ls ${packages.herdr-fanout}/bin)" = herdr-fanout ]
         [ "$(ls ${packages.agent-slot}/bin)" = agent-slot ]
