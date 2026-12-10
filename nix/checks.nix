@@ -231,11 +231,17 @@ in
         [ "$coreOn" = "$coreExpected" ]
         [ "$coreOff" = "$bareHome" ]
         core=${hmCore}/home-path/bin
-        [ -x "$core/karakuri" ] && [ -x "$core/hc" ] && [ -x "$core/herdr-core" ]
+        [ -x "$core/karakuri" ]
+        [ -x "$core/hc" ]
+        [ -x "$core/herdr-core" ]
         unit=${hmCore}/home-files/.config/systemd/user/herdr-core.service
         grep -qx 'Type=oneshot' "$unit"
         grep -qx 'WantedBy=default.target' ${hmCore}/home-files/.config/systemd/user/default.target.wants/herdr-core.service
-        ! grep -q '^ExecStop' "$unit"
+        # Not `! grep`: set -e ignores a negated command, so it could never fail the check.
+        if grep -q '^ExecStop' "$unit"; then
+          echo "herdr-core.service has an ExecStop line" >&2
+          exit 1
+        fi
         # The declared core is the release its manifest names, and the command runs it.
         [ "$(${hc} --version)" = "hc $manifestVersion" ]
         grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
