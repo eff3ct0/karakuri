@@ -104,6 +104,18 @@ in
       `hc templates` lists and `hc run` starts. Each template's command starts with `karakuri trust-clone`, so
       `karakuri` must be on the PATH herdr-core starts agents with, as `enable` puts it'';
 
+    finalPackage = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = karakuri;
+      defaultText = lib.literalMD "`package`, with `userName` when it is set";
+      description = ''
+        The karakuri this module installs: `package`, built with `userName` when it is set. Read-only, for a machine
+        that puts an alias elsewhere, such as `herdr-fanout.override { karakuri = finalPackage; }` on every PATH, so
+        that the alias names the person too.
+      '';
+    };
+
     resume.enable = lib.mkEnableOption ''
       the user unit `karakuri-resume`, which runs `karakuri resume` at boot, right after the `herdr-core` unit of
       `core.enable`: it brings back the agents of the role tabs a reboot left as bare shells. It waits for GitHub first,

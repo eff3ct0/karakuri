@@ -16,8 +16,9 @@ Brings back the agents of the role tabs karakuri fanout started that show a bare
 agent was (a reboot, or a killed agent), in every effort: each comes back in its own tab, on its
 own Claude session (the label karakuri.claude.session), told what happened. Only tabs whose ticket
 is open and assigned to you come back; hitl tabs without limit, researcher and implementer while
-fewer than --max-working agents are working. A tab that cannot come back gets one comment on its
-ticket and the label karakuri.stuck=<cause>, and its ticket stays claimed. A bare shell whose ticket
+fewer than --max-working agents are working. A tab that cannot come back gets the label
+karakuri.stuck=<cause> and one comment on its ticket (a later run posts one that fails), and its
+ticket stays claimed. A bare shell whose ticket
 is closed or no longer yours is ended. `karakuri fanout` does the same for its own effort first.
 
 Options:

@@ -36,7 +36,8 @@ process: the terminal keeps its address, labels, folder and tab, and runs a bare
 **Resume**:
 Bringing a role tab's agent back into its recovery shell, on the Claude session it had (`karakuri resume`, and the
 first step of every `karakuri fanout` run for its effort). A tab that cannot come back is **stuck**: its ticket gets
-one comment and stays claimed, and its terminal the label `karakuri.stuck`.
+one comment and stays claimed, and its terminal the label `karakuri.stuck` (with `karakuri.stuck.comment=pending`
+until that comment is posted: every later run tries it again).
 
 **Claim**:
 Assigning a ticket to oneself before its agent starts, so that a second run, by anyone, skips it. A ticket whose agent

@@ -29,14 +29,15 @@ a GitHub issue, read it before changing behaviour.
   packages (`karakuri`, `herdr-fanout`, `agent-slot`, `herdr-core`). They are named generically on purpose: karakuri is public, and the configurations that use it may be
   private. What they rely on:
   - the modules' options: `programs.karakuri.{enable,package,aliases,userName,roles.enable,resume.enable}`,
-    `programs.karakuri.core.{enable,package}`, the read-only `programs.karakuri.agentsDoc`, and
+    `programs.karakuri.core.{enable,package}`, the read-only `programs.karakuri.agentsDoc` and
+    `programs.karakuri.finalPackage`, and
     `karakuri.resources.appSlice` and
     `karakuri.resources.nixDaemon.{maxJobs,cores,cpuSchedPolicy,ioSchedClass,ioSchedPriority,unit}`, each of which
     writes nothing while unset;
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
     `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
     `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
-    `karakuri.prompt` and `karakuri.stuck`), the `herdr-app` document, the `gh` claims and the comments on tickets
+    `karakuri.prompt`, `karakuri.stuck` and `karakuri.stuck.comment`), the `herdr-app` document, the `gh` claims and the comments on tickets
     whose tab cannot come back, the line typed into a recovery shell (`cd <folder> && exec <role command> --resume
     <session> <message>`, the message naming the person as the package's `userName`, or `KARAKURI_USER_NAME`), the
     user unit `karakuri-resume`, the role templates `karakuri fanout` starts by name (`hitl`, `researcher`,

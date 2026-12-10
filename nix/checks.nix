@@ -132,6 +132,18 @@ let
     homeModule
     { programs.karakuri.core.enable = true; }
   ]);
+  # finalPackage: the package as installed, named for the person; an alias built from it wraps it.
+  finalNamed =
+    (homeConfig [
+      homeModule
+      {
+        programs.karakuri = {
+          enable = true;
+          userName = "Alice";
+        };
+      }
+    ]).programs.karakuri.finalPackage;
+  aliasNamed = packages.herdr-fanout.override { karakuri = finalNamed; };
   hmResume = homeWith {
     core.enable = true;
     resume.enable = true;
@@ -353,6 +365,9 @@ in
         # resume.enable: the unit, exactly, wanted by default.target; unset, none; without core.enable, no home.
         [ "$resumeOn" = "$resumeExpected" ]
         [ "$resumeOff" = '{}' ]
+        [ "${finalNamed}" = "${named}" ]
+        [ "${aliasNamed.karakuri.userName}" = Alice ]
+        grep -qF '${named}/bin/karakuri' ${aliasNamed}/bin/herdr-fanout
         grep -qx 'Type=exec' ${hmResume}/home-files/.config/systemd/user/karakuri-resume.service
         [ -e ${hmResume}/home-files/.config/systemd/user/default.target.wants/karakuri-resume.service ]
         [ ! -e ${hmCore}/home-files/.config/systemd/user/karakuri-resume.service ]

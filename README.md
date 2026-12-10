@@ -22,8 +22,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   its address and its place in the app stay as they were. Only tabs whose ticket is open and still assigned to you
   come back, `hitl` ones without limit and the others within `--max-working`; a bare shell whose ticket is closed or
   no longer yours is ended. A tab that cannot come back (no role or session recorded, a role that is not Claude Code,
-  an agent that exits at once or sits silent at a screen) gets one comment on its ticket and the label
-  `karakuri.stuck=<cause>`, and its ticket stays claimed for you to decide. It waits up to 15 minutes for GitHub
+  a folder that is gone, an agent that exits at once or sits silent at a screen) gets the label
+  `karakuri.stuck=<cause>` and one comment on its ticket (a comment GitHub refuses is posted by a later run), and its
+  ticket stays claimed for you to decide. It waits up to 15 minutes for GitHub
   first. `karakuri resume --help` has the rest.
 - **`karakuri slot run [-l <label>] -- <cmd>`**: waits for one of the machine's slots and runs a heavy job holding
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
@@ -119,7 +120,12 @@ An alias can go elsewhere instead, such as on every account's PATH:
 
 ```nix
 home-manager.users.<account>.programs.karakuri.aliases = [ "agent-slot" ];
-environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout ];
+environment.systemPackages = [
+  # Built from the account's karakuri (finalPackage), so that a hitl tab it resumes names the person too.
+  (inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout.override {
+    karakuri = config.home-manager.users.<account>.programs.karakuri.finalPackage;
+  })
+];
 ```
 
 `karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings

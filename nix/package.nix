@@ -82,6 +82,7 @@ runCommand "karakuri"
         resume
         slot
         trust-clone
+        userName
         ;
     };
     meta = {

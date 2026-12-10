@@ -55,6 +55,14 @@ if [[ $# == 2 && $1 == ls && $2 == --json && -e $FANOUT_TEST/ls.json ]]; then
   cat "$FANOUT_TEST/ls.json"
   exit
 fi
+# A send into a terminal listed in send-fail fails, and one into a terminal listed in send-drop is lost on the way.
+if [[ $1 == send ]] && grep -qx -- "$2" "$FANOUT_TEST/send-fail" 2>/dev/null; then
+  echo '{"error":{"kind":"unavailable"}}' >&2
+  exit 1
+fi
+if [[ $1 == send ]] && grep -qx -- "$2" "$FANOUT_TEST/send-drop" 2>/dev/null; then
+  exit 0
+fi
 exec "$REAL_CORE" "$@"
 EOF
 
@@ -68,7 +76,7 @@ jq -n --arg w "$w" '
   [(issue(1; "open"; []) | del(.parent) | .labels = [{name: "wayfinder:map"}]),
    issue(11; "open"; ["me"]), issue(12; "open"; ["me"]), issue(13; "closed"; ["me"]), issue(14; "open"; ["other"]),
    issue(15; "open"; ["me"]), issue(16; "open"; ["me"]), issue(17; "open"; ["me", "other"]), issue(18; "open"; ["me"]),
-   issue(19; "open"; ["me"]), issue(20; "open"; ["me"]), issue(23; "open"; ["me"]),
+   issue(19; "open"; ["me"]), issue(20; "open"; ["me"]), issue(23; "open"; ["me"]), issue(24; "open"; ["me"]),
    (issue(30; "open"; []) | del(.parent) | .labels = [{name: "wayfinder:map"}]),
    (issue(21; "open"; ["me"]) | .parent = "\($w)/30")]' >"$T/fix/issues.json"
 cat >"$T/bin/gh" <<'EOF'
@@ -91,6 +99,10 @@ elif [[ $1 == api && $2 =~ ^repos/([^/]+/[^/]+)/issues/([0-9]+)$ ]]; then
   jq -e --arg url "https://github.com/${BASH_REMATCH[1]}/issues/${BASH_REMATCH[2]}" '.[] | select(.html_url == $url)' "$F" ||
     { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
 elif [[ "$1 $2 $4 $6" == "issue comment -R --body" ]]; then
+  if [[ -e $FANOUT_TEST/comment-down ]]; then
+    echo "gh: HTTP 502: Bad Gateway" >&2
+    exit 1
+  fi
   jq -cn --arg url "https://github.com/$5/issues/$3" --arg body "$7" '{url: $url, body: $body}' >>"$FANOUT_TEST/comments.log"
 else
   echo "fake gh: unexpected: $*" >&2
@@ -210,9 +222,10 @@ start 19 - implementer 1 &
 start 20 plain plain 1 &
 start 21 implementer implementer 30 &
 start 23 implementer implementer 1 "$T/gone" &
+start 24 implementer implementer 1 &
 wait
 # Started in the background, so each address is read back from its ticket label.
-for n in 11 12 13 14 15 16 17 18 19 20 21 23; do
+for n in 11 12 13 14 15 16 17 18 19 20 21 23 24; do
 	t[$n]=$(hc ls --json --label "karakuri.ticket=$w/$n" | jq -r '.terminals[0].address')
 done
 own=$(hc run --bg --keep --no-parent --json --cwd "$T/work" --label herdr.space=spwork -- bash | jq -r .address)
@@ -236,12 +249,13 @@ check "#17 keeps its labels; its template is gone" \
 echo "=== a restart: the core stopped and started again, as a reboot does"
 hc server stop --json >/dev/null
 hc server start --json >/dev/null
-for n in 11 12 13 14 15 16 18 19 20 21 23; do check "#$n: a bare shell after the restart" shell_again "$n"; done
+for n in 11 12 13 14 15 16 18 19 20 21 23 24; do check "#$n: a bare shell after the restart" shell_again "$n"; done
 check "the labels are kept, the template lost" \
 	test "$(rec 11 | jq -c '[.template, .labels["karakuri.role"], .labels["karakuri.ticket"], .keep]')" = "[null,\"implementer\",\"$w/11\",true]"
 rm -rf "${T:?}/gone"
 printf '%s\n' "$(rec 15 | jq -r '.labels["karakuri.claude.session"]')" >"$T/missing"
 printf '%s\n' "$(rec 16 | jq -r '.labels["karakuri.claude.session"]')" >"$T/silent"
+echo "${t[24]}" >"$T/send-drop"
 
 echo "=== karakuri resume --dry-run"
 out=$(resume --dry-run --max-working 2 2>&1)
@@ -252,13 +266,19 @@ check "would resume two AFK tabs, then the cap" \
 	test "$(grep -c ': would resume implementer\|: would resume researcher' <<<"$out")" = 2
 check "would resume the hitl tab past the cap" grep -qF "work / #12 (${t[12]}): would resume hitl on its session $(rec 12 | jq -r '.labels["karakuri.claude.session"]'): $w/12" <<<"$out"
 check "says what waits for the cap" grep -qF "agents working (--max-working 2)" <<<"$out"
-check "says which cannot come back, and why" test "$(grep -c 'cannot come back' <<<"$out")" = 3
+check "says which cannot come back, and why" test "$(grep -c 'cannot come back' <<<"$out")" = 4
 check "comments, labels and resumes nothing" test "$(comments)$(starts 11)" = 1
 check "ends nothing" test "$(rec 13 | jq -r .state)" = live
 
-echo "=== karakuri fanout for effort 1: its own tabs first, nothing on its frontier"
+echo "=== karakuri fanout for effort 1: its own tabs first, nothing on its frontier; GitHub takes no comment"
+touch "$T/comment-down"
+set +e
 out=$(fanout --cwd "$T/work" acme/widgets#1 2>&1)
+status=$?
+set -e
+rm "$T/comment-down"
 echo "$out"
+check "fails, as a ticket could not be told" test "$status" = 1
 check "the shell of the closed ticket ended at once" test "$(hc get "${t[13]}" --json 2>/dev/null | jq -r .state)" = ""
 check "and the one no longer mine" test "$(hc get "${t[14]}" --json 2>/dev/null | jq -r .state)" = ""
 check "their tabs left the document" test "$(doc | jq -c '[.value.spaces[0].tabs[].name] | map(select(. == "#13" or . == "#14"))')" = '[]'
@@ -279,37 +299,51 @@ check "#15: its agent exited at once" grep -qF "work / #15 (${t[15]}): cannot co
 check "#15: finished, and labelled" test "$(rec 15 | jq -c '[.state, (.labels["karakuri.stuck"] | startswith("its agent exited at once (exit 1)"))]')" = '["finished",true]'
 check "#16: silent behind a sign-in screen" grep -qF "work / #16 (${t[16]}): cannot come back, its agent, resumed on its session" <<<"$out"
 check "#16: its screen stays, labelled" test "$(rec 16 | jq -c '[.state, (.labels["karakuri.stuck"] | contains("reported nothing for 2 s"))]')" = '["live",true]'
-check "#18: its role runs Codex" grep -qF "work / #18 (${t[18]}): cannot come back, its role, coder, runs codex, which karakuri cannot resume; said so on $w/18, which stays claimed" <<<"$out"
+check "#18: its role runs Codex, and its ticket cannot be told yet" grep -qF "work / #18 (${t[18]}): cannot come back, its role, coder, runs codex, which karakuri cannot resume; its ticket cannot be told yet, the next run tries again: $w/18" <<<"$out"
 check "#19: no role label, and the template is gone" grep -qF "work / #19 (${t[19]}): cannot come back, no role recorded (no karakuri.role label)" <<<"$out"
 check "#20: no session label" grep -qF "work / #20 (${t[20]}): cannot come back, no Claude session recorded (no karakuri.claude.session label)" <<<"$out"
-check "#23: the shell did not take the line (its folder is gone): pending" \
-	grep -qF "work / #23 (${t[23]}): still a bare shell 2 s after the resume was typed; the next run tries again: $w/23" <<<"$out"
-check "#23 is no stuck tab" test "$(rec 23 | jq -r '.labels["karakuri.stuck"]')" = null
+check "#23: its folder is gone" grep -qF "work / #23 (${t[23]}): cannot come back, its folder, $T/gone, is gone" <<<"$out"
+check "#23: nothing typed into its shell" test "$(starts 23)" = 1
+check "#24: the line never reached its shell: pending" \
+	grep -qF "work / #24 (${t[24]}): still a bare shell 2 s after the resume was typed; the next run tries again: $w/24" <<<"$out"
+check "#24 is no stuck tab" test "$(rec 24 | jq -r '.labels["karakuri.stuck"]')" = null
+for n in 15 16 18 19 20 23; do
+	check "#$n: labelled stuck, its comment still owed" test "$(rec "$n" | jq -c '[(.labels["karakuri.stuck"] | length > 0), .labels["karakuri.stuck.comment"]]')" = '[true,"pending"]'
+done
+check "no comment went through" test -z "$(comments)"
 check "#21, another effort's tab, is left" test "$(starts 21)" = 1
-check "one comment on each ticket that cannot come back" \
-	test "$(comments | jq -r .url | sort | tr '\n' ' ')" = "$w/15 $w/16 $w/18 $w/19 $w/20 "
-check "the comment names the machine, the tab, the cause, and the claim kept" \
-	test "$(comments | jq -r 'select(.url | endswith("/18")) | .body')" = "karakuri could not bring back the agent of this ticket's tab on $(uname -n), work / #18 (${t[18]}): its role, coder, runs codex, which karakuri cannot resume. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
 check "no ticket unclaimed" test "$(grep -c 'issue edit' "$T/gh.log" || true)" = 0
 check "nothing on the frontier" grep -qxF "karakuri fanout: nothing on the frontier of $w/1" <<<"$out"
 check "your own shell is left" test "$(hc get "$own" --json | jq -c '[.state, .labels["karakuri.stuck"]]')" = '["live",null]'
 
-echo "=== karakuri resume: every effort"
+echo "=== karakuri resume: every effort, GitHub taking comments again; #24's shell refuses the line"
+echo "${t[24]}" >"$T/send-fail"
 out=$(resume 2>&1)
+rm "$T/send-fail"
 echo "$out"
 check "#21, effort 30, resumed" grep -qF "work / #21 (${t[21]}): resumed implementer on its session" <<<"$out"
 check "its own tab, in its own folder" test "$(last_start 21 | head -n 1)" = "$T/work"
-check "the stuck ones are listed, not tried again" test "$(grep -c 'left as it is, it could not come back' <<<"$out")" = 5
-check "nor commented again" test "$(comments | wc -l)" = 5
-check "#23 is tried again" grep -qF "work / #23 (${t[23]}): still a bare shell" <<<"$out"
+check "the stuck ones are not tried again, but their tickets are told now" \
+	test "$(grep -c 'left as it is, it could not come back (.*); said so on .* now$' <<<"$out")" = 6
+check "one comment on each ticket that cannot come back, the exited and the silent ones included" \
+	test "$(comments | jq -r .url | sort | tr '\n' ' ')" = "$w/15 $w/16 $w/18 $w/19 $w/20 $w/23 "
+check "the comment names the machine, the tab, the cause, and the claim kept" \
+	test "$(comments | jq -r 'select(.url | endswith("/18")) | .body')" = "karakuri could not bring back the agent of this ticket's tab on $(uname -n), work / #18 (${t[18]}): its role, coder, runs codex, which karakuri cannot resume. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
+for n in 15 16 18 19 20 23; do
+	check "#$n: still labelled stuck, its comment no longer owed" test "$(rec "$n" | jq -c '[(.labels["karakuri.stuck"] | length > 0), .labels["karakuri.stuck.comment"]]')" = '[true,null]'
+done
+check "#24: its shell did not take the line, pending" \
+	grep -qF "work / #24 (${t[24]}): its shell did not take the resume (hc send failed); the next run tries again: $w/24" <<<"$out"
 check "counts what it resumed" grep -qxF "karakuri resume: 1 agent(s) resumed" <<<"$out"
 
 echo "=== again: nothing to do"
-rm -f "${T:?}"/claude-"${t[23]}"
 before=$(for n in 11 12 17 21; do starts "$n"; done | tr '\n' ' ')
-out=$(resume 2>&1 | grep -v '#23')
+out=$(resume 2>&1)
 echo "$out"
 check "resumes no running agent" test "$(for n in 11 12 17 21; do starts "$n"; done | tr '\n' ' ')" = "$before"
+check "the stuck ones are listed, not tried again" test "$(grep -c 'left as it is, it could not come back ([^;]*: ' <<<"$out")" = 6
+check "nor commented again" test "$(comments | wc -l)" = 6
+check "#24 is tried again" grep -qF "work / #24 (${t[24]}): still a bare shell" <<<"$out"
 check "says so" grep -qxF "karakuri resume: 0 agent(s) resumed" <<<"$out"
 
 echo "=== a resumed agent lost again, with no restart"

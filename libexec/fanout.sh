@@ -85,8 +85,9 @@ is closed or no longer assigned to you.
 Then it resumes the effort's role tabs that show a recovery shell, while their ticket is open and
 assigned to you: it types the role's command with --resume <its karakuri.claude.session> and a line
 saying what happened into that shell. hitl tabs come back without limit, researcher and
-implementer within --max-working, the rest on a later run. A tab that cannot come back gets one
-comment on its ticket and the label karakuri.stuck=<cause>, and its ticket stays claimed.
+implementer within --max-working, the rest on a later run. A tab that cannot come back gets the
+label karakuri.stuck=<cause> and one comment on its ticket (a later run posts one that fails), and
+its ticket stays claimed.
 EOF
 }
 
@@ -488,24 +489,33 @@ agent_of() {
 	printf '%s\n' "${words[0]##*/}"
 }
 
-# A tab that cannot come back: one comment on its ticket, then the label karakuri.stuck=<cause>, which later runs
-# report without trying it again. Its ticket stays claimed: the lost session may have left work a fresh agent would
-# not know about.
+# A tab that cannot come back: the label karakuri.stuck=<cause>, which later runs report without trying the tab
+# again, with karakuri.stuck.comment=pending, then one comment on its ticket, which removes that second label. A
+# comment that fails leaves it: the tab may be finished (its agent exited) or have a silent agent in front, so no
+# later run would find it as a recovery shell, but every later run finds the label and posts the comment then. Its
+# ticket stays claimed: the lost session may have left work a fresh agent would not know about.
 stuck() {
-	local t=$1 where=$2 ticket=$3 cause=$4 body
+	local t=$1 where=$2 ticket=$3 cause=$4
 	if $dry_run; then
 		echo "$where: cannot come back, $cause: $ticket"
 		return 0
 	fi
-	[[ $ticket =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)$ ]]
-	body="karakuri could not bring back the agent of this ticket's tab on $(uname -n), $where: $cause. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
-	if ! gh issue comment "${BASH_REMATCH[2]}" -R "${BASH_REMATCH[1]}" --body "$body" >/dev/null; then
-		echo "$where: cannot come back, $cause; and its ticket cannot be told, so the next run tries again: $ticket" >&2
+	hc label "$t" "karakuri.stuck=$cause" karakuri.stuck.comment=pending >/dev/null 2>&1 || true
+	if tell "$t" "$where" "$ticket" "$cause"; then
+		echo "$where: cannot come back, $cause; said so on $ticket, which stays claimed"
+	else
+		echo "$where: cannot come back, $cause; its ticket cannot be told yet, the next run tries again: $ticket" >&2
 		failed=1
-		return 0
 	fi
-	hc label "$t" "karakuri.stuck=$cause" >/dev/null 2>&1 || true
-	echo "$where: cannot come back, $cause; said so on $ticket, which stays claimed"
+}
+
+# The comment on the ticket of a tab that cannot come back, and the pending mark off once it is posted.
+tell() {
+	local t=$1 where=$2 ticket=$3 cause=$4 body
+	[[ $ticket =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)$ ]] || return 1
+	body="karakuri could not bring back the agent of this ticket's tab on $(uname -n), $where: $cause. The ticket stays assigned. Unassign it and the next refill spreads it to a fresh agent, or resume its session by hand."
+	gh issue comment "${BASH_REMATCH[2]}" -R "${BASH_REMATCH[1]}" --body "$body" >/dev/null || return 1
+	hc label "$t" karakuri.stuck.comment= >/dev/null 2>&1 || true
 }
 
 # Whether a lost role tab's work still wants its agent, by the kind of role (its ticket, and its role label): a
@@ -555,7 +565,14 @@ resume_tabs() {
 		where=$(where_of "$t")
 		cause=$(jq -r '.["karakuri.stuck"] // empty' <<<"$labels")
 		if [[ -n $cause ]]; then
-			echo "$where: left as it is, it could not come back ($cause): $ticket"
+			if [[ $(jq -r '.["karakuri.stuck.comment"] // empty' <<<"$labels") != pending ]] || $dry_run; then
+				echo "$where: left as it is, it could not come back ($cause): $ticket"
+			elif tell "$t" "$where" "$ticket" "$cause"; then
+				echo "$where: left as it is, it could not come back ($cause); said so on $ticket now"
+			else
+				echo "$where: left as it is, it could not come back ($cause); its ticket cannot be told yet: $ticket" >&2
+				failed=1
+			fi
 			continue
 		fi
 		recovery_shell "$rec" || continue
@@ -588,6 +605,12 @@ resume_tabs() {
 			stuck "$t" "$where" "$ticket" "no Claude session recorded (no karakuri.claude.session label)"
 			continue
 		fi
+		# The folder the agent ran in: gone, the line's cd would fail and leave the shell bare for good.
+		cwd=$(jq -r '.cwd // empty' <<<"$rec")
+		if [[ -z $cwd || ! -d $cwd ]]; then
+			stuck "$t" "$where" "$ticket" "its folder, ${cwd:-unrecorded}, is gone"
+			continue
+		fi
 		hitl=false
 		[[ $role != hitl ]] || hitl=true
 		if ! $hitl && ((working + afk >= max_working)); then
@@ -604,11 +627,11 @@ resume_tabs() {
 			hc get "$t" --json 2>/dev/null | jq -e '.foreground.pid != null' >/dev/null && break
 			sleep 0.2
 		done
-		cwd=$(jq -r '.cwd // empty' <<<"$rec")
-		line="cd $(printf '%q' "${cwd:-.}") && exec $command --resume $session $(printf '%q' "$(message "$hitl" "$ticket")")"
+		line="cd $(printf '%q' "$cwd") && exec $command --resume $session $(printf '%q' "$(message "$hitl" "$ticket")")"
 		hc label "$t" herdr.seen=0 >/dev/null 2>&1 || true
-		outcome=pending
+		outcome=unsent
 		if hc send "$t" "$line" >/dev/null 2>&1; then
+			outcome=pending
 			# Up only once the agent reports a status of its own: one about to exit sits in front for most of a second
 			# first. A finished terminal is no recovery shell, so no later run would see it: it is handled now.
 			for ((i = 0; i < watch_s * 5; i++)); do
@@ -639,8 +662,11 @@ resume_tabs() {
 		silent)
 			stuck "$t" "$where" "$ticket" "its agent, resumed on its session $session, reported nothing for $watch_s s (stopped at a screen?)"
 			;;
-		*)
+		pending)
 			echo "$where: still a bare shell $watch_s s after the resume was typed; the next run tries again: $ticket"
+			;;
+		*)
+			echo "$where: its shell did not take the resume (hc send failed); the next run tries again: $ticket"
 			;;
 		esac
 	done

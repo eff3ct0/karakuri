@@ -11,6 +11,8 @@
 runCommand name
   {
     nativeBuildInputs = [ makeWrapper ];
+    # The karakuri it runs, so that a machine can tell which one (with whose name) an alias wraps.
+    passthru = { inherit karakuri; };
     meta = {
       description = "`karakuri ${command}` under its former name, ${name}";
       license = lib.licenses.mit;
