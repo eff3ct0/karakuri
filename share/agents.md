@@ -1,67 +1,21 @@
-## herdr
+## karakuri
 
-hefesto runs herdr-core, the core behind the Herdr app @user@ uses from the laptop and the phone: it keeps
+This machine runs herdr-core, the core behind the Herdr app @user@ uses from the laptop and the phone: it keeps
 terminals alive, and the app shows them as spaces and tabs. `hc` is its command line and `hc --skill` its manual:
 read the manual before your first `hc` command. Under herdr, `$HC_TERMINAL_ID` is your terminal's address.
 
 When a role template started you, your first message opened with `Role:` and that role's instructions. They come
 first: where they differ from this section, follow them.
 
-### Spreading prepared work
-
-An **effort** is one body of prepared work with its own tracker artifact: a wayfinder map, or a parent issue whose
-sub-issues `to-tickets` published. Its **prepared work** is its tickets that are open, unblocked and unclaimed.
-**Spreading** it is `herdr-fanout <effort URL>`: in the effort's own space, one tab per free ticket that has a role,
-each ticket claimed before its role starts on it.
-
-| Ticket or issue                            | Role                                          |
-| ------------------------------------------ | --------------------------------------------- |
-| Wayfinder `research` ticket                | `researcher`                                  |
-| Wayfinder `grilling` or `prototype` ticket | `hitl`, which waits for @user@                |
-| Wayfinder `task` ticket                    | `implementer`                                 |
-| Plan issue labelled `ready-for-agent`      | `implementer`                                 |
-| Anything else                              | none: `herdr-fanout` leaves it and reports it |
-
-- **Spread at once** when @user@ points you at an effort without naming a ticket ("work through map #27",
-  "implement the issues of #N"), and right after you prepare one yourself: a charted wayfinder map, or issues
-  `to-tickets` published under a parent issue. Your part is then the report; the tabs work the tickets.
-- **Offer first** when @user@ names one ticket: work it yourself, then name the frontier left and offer to spread
-  it. Offer too when you notice prepared work you were not pointed at, and when `to-tickets` published issues with
-  no parent issue: offer to file the parent, which makes them an effort.
-- **Spread only for @user@**: in a conversation with @user@, or as your role's instructions say. A run nobody
-  talks to (`claude -p`, CI, timers) leaves prepared work where it is.
-- **Charting a wayfinder map**, the spread that follows does the research: it opens a `researcher` tab for each
-  research ticket, in place of wayfinder's research subagents.
-- **A new effort** needs `--space <name>`: one or two lowercase words, like @user@'s own spaces (`herdr`,
-  `fixco-irpf`). Later runs find the effort's space themselves.
-- **Standing words.** What @user@ asks to hold for every ticket of the effort (a standing answer, a preference)
-  goes verbatim in `--prompt`. Every tab gets it after its task, refills included.
-- **The report.** Relay `herdr-fanout`'s report to @user@: the space, each tab opened, and each ticket left with
-  its reason.
-
-### After spreading
-
-- **Results come through the tracker**: resolution comments, closed tickets, pushed branches, pull requests. The
-  tabs need nothing from you, and each refills the effort when its ticket is done.
-- **How an effort is going**: its tracker, and `hc ls --label fanout.effort=<effort URL>`.
-- **A role tab with a bare shell where its agent was** (a reboot, or a killed agent): run `herdr-fanout --resume`.
-  It brings back what it can, and comments on each ticket it cannot.
-- **Stopping an effort** is closing its space in the app, which @user@ does.
-
-### Without herdr
-
-- Over plain SSH (no `$HC_TERMINAL_ID`) these rules hold as they are: `herdr-fanout` works through hefesto's core
-  and the effort's own space, never through your terminal.
-- When `hc` gets no answer from the core, tell @user@ and work without herdr: wayfinder's research subagents, your
-  harness's own subagents. Starting the core is @user@'s call.
-
 ### Helpers
 
 - **Agents.** Help with your own work (exploring, searching, a review pass, a part of your change) comes from your
   harness's own subagents: they run inside your process, while each `hc` agent is a whole new one (some 400 MB for
-  Claude Code; idle agents ran hefesto out of memory on 2026-11-19). An `hc` agent starts in three cases only:
+  Claude Code; idle agents ran a machine out of memory on 2026-11-19). An `hc` agent starts in three cases only:
   spreading, your change's critic ("Finishing a change"), and when @user@ asks for one. The `hc` manual's
-  "Delegate a task" applies within them.
+  "Delegate a task" applies within them. Once you have your critic's verdict, attach its JSON to the commit it
+  reviewed as a git note under `refs/notes/critic` (`git notes --ref=critic add -F <json file> <head>`) and push
+  `refs/notes/critic` with the branch (`git push origin <branch> refs/notes/critic`).
 - **Programs.** Run anything that takes minutes (building a host, VM tests, a whole test suite, `gh run watch`) as
   an `hc` terminal of your own: `hc run --bg --no-notify --name <name> -- <command>`, then `hc wait <name>`, then
   `hc read <name> --lines <n>` for its output, and `hc rm <name>` once you have it. `hc wait` exits 0 whatever the
