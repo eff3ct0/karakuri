@@ -1,15 +1,17 @@
 # karakuri
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
-which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with three subcommands in `libexec/`:
+which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with four subcommands in `libexec/`:
 `karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket,
-`karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, and `karakuri trust-clone`
+`karakuri resume` (`resume.sh`, which runs `fanout.sh --resume`: fanout's own resume step), which brings back the
+agents a reboot or a killed process left as bare shells in those tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, and `karakuri trust-clone`
 (`trust-clone.sh`), which starts an agent past its trust dialog and pins a new Claude session to its herdr-core
 terminal; and a Nix flake (`nix/`) with its
 packages (`karakuri`, the aliases `herdr-fanout` and `agent-slot`, each a package of its own, and `herdr-core`, the
 declared core: upstream's release binary pinned by its release's manifest, `nix/herdr-core/`), a home-manager module
-that puts the command and the aliases chosen on an account's PATH, and with `core.enable` the declared core and the
-user unit that starts it at boot (`nix/home-manager.nix`), and a NixOS module with the machine-wide bounds that keep
+that puts the command and the aliases chosen on an account's PATH, with `core.enable` the declared core and the
+user unit that starts it at boot, and with `resume.enable` the user unit that runs `karakuri resume` after it
+(`nix/home-manager.nix`), and a NixOS module with the machine-wide bounds that keep
 agents behind the machine's own services (`nix/nixos.nix`: the user managers' `app.slice` and the nix-daemon). The
 agents' text is in `share/`: the role templates (`share/templates/<role>.md`: `hitl`, `researcher` and
 `implementer`, which `karakuri fanout` starts, and the two critics), which the home-manager module writes into
@@ -17,7 +19,7 @@ herdr-core's templates folder, and the `## karakuri` section of the agents' inst
 exposes for the machine to place; both name the person the agents work for as `@user@`. `README.md` says how a
 machine uses it, and `GLOSSARY.md` holds the vocabulary.
 
-The resume of tabs after a reboot and the rest of the agent layer are meant to land here next; each change implements
+The rest of the agent layer is meant to land here next; each change implements
 a GitHub issue, read it before changing behaviour.
 
 ## Related repos
@@ -26,15 +28,19 @@ a GitHub issue, read it before changing behaviour.
 - Used by: NixOS and home-manager configurations, through `nixosModules.default`, `homeManagerModules.default` and the
   packages (`karakuri`, `herdr-fanout`, `agent-slot`, `herdr-core`). They are named generically on purpose: karakuri is public, and the configurations that use it may be
   private. What they rely on:
-  - the modules' options: `programs.karakuri.{enable,package,aliases,userName,roles.enable}`,
-    `programs.karakuri.core.{enable,package}`, the read-only `programs.karakuri.agentsDoc`, and
+  - the modules' options: `programs.karakuri.{enable,package,aliases,userName,roles.enable,resume.enable}`,
+    `programs.karakuri.core.{enable,package}`, the read-only `programs.karakuri.agentsDoc` and
+    `programs.karakuri.finalPackage`, and
     `karakuri.resources.appSlice` and
     `karakuri.resources.nixDaemon.{maxJobs,cores,cpuSchedPolicy,ioSchedClass,ioSchedPriority,unit}`, each of which
     writes nothing while unset;
-  - the commands `karakuri fanout` and `karakuri slot`, and the aliases `herdr-fanout` and `agent-slot`, which print
-    their own names: their options, output, exit codes, the labels they write (herdr's `herdr.space`, `herdr.tab` and
-    `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role` and `karakuri.prompt`), the `herdr-app`
-    document, the `gh` claims, the role templates `karakuri fanout` starts by name (`hitl`, `researcher`,
+  - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
+    `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
+    `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
+    `karakuri.prompt`, `karakuri.stuck` and `karakuri.stuck.comment`), the `herdr-app` document, the `gh` claims and the comments on tickets
+    whose tab cannot come back, the line typed into a recovery shell (`cd <folder> && exec <role command> --resume
+    <session> <message>`, the message naming the person as the package's `userName`, or `KARAKURI_USER_NAME`), the
+    user unit `karakuri-resume`, the role templates `karakuri fanout` starts by name (`hitl`, `researcher`,
     `implementer`), its lock (`$XDG_RUNTIME_DIR/karakuri-fanout.lock`), the slot folder
     (`~/.local/state/agent-slots`, `AGENT_SLOT_DIR`), its `capacity` file and `AGENT_SLOT_HELD`;
   - `karakuri trust-clone <agent command…>`: the clones it trusts (`<root>/<owner>/<repo>` and their worktrees, the
@@ -79,6 +85,9 @@ a GitHub issue, read it before changing behaviour.
     PATH: the declared core, which `nix develop`, devenv and `nix flake check` put there) started in scratch folders,
     with fake `gh`, `grove`, role templates and agents. It never touches a live core: it aborts unless the core's
     socket is under its scratch folder.
+  - `test/resume.bats` runs `test/resume.sh`, which runs `libexec/resume.sh` and `libexec/fanout.sh` the same way
+    across a restart of that scratch core and a killed agent, with fake `gh`, `claude`, `codex` and
+    `karakuri trust-clone`. `KARAKURI_RESUME_WATCH` shortens the 60 s a resumed agent has to report.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
   - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,
@@ -91,7 +100,7 @@ a GitHub issue, read it before changing behaviour.
   - New behaviour gets a case there; a fake grows with any new `gh` or herdr-core call.
 - `nix flake check`: the suite against the built packages (`KARAKURI_BIN`), shellcheck, and both modules evaluated on
   sample machines (`nix/checks.nix`): each option writes its setting, with none set the machine is as without the
-  module, the account gets the aliases it chose, and `core.enable` writes the declared core and its unit exactly,
+  module, the account gets the aliases it chose, `core.enable` and `resume.enable` write their units exactly,
   the core being the manifest's version, and the templates and the section are rendered with the name given
   (`share/`'s text has its check there, not in bats).
 

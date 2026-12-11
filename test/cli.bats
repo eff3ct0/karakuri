@@ -11,7 +11,7 @@ setup() {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  fanout    "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
+	[[ $output == *"  fanout    "* && $output == *"  resume    "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 
@@ -46,6 +46,15 @@ setup() {
 	run "${herdr_fanout[@]}" --bogus acme/widgets#1
 	[ "$status" -eq 1 ]
 	[ "$output" = "herdr-fanout: unknown option --bogus (see --help)" ]
+}
+
+@test "karakuri resume: its help, and an error before it asks GitHub" {
+	run "${karakuri[@]}" resume --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri resume [options]" ]
+	run "${karakuri[@]}" resume --bogus
+	[ "$status" -eq 1 ]
+	[ "$output" = "karakuri resume: unknown argument --bogus (see --help)" ]
 }
 
 @test "karakuri slot and agent-slot: the usage under each name" {

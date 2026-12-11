@@ -15,7 +15,17 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   herdr-core's `herdr-app` document, so the Herdr app shows them without doing anything. `researcher` and
   `implementer` start only while fewer than `--max-working` agents are working, no role opens past the
   `--max-agents` sessions alive, and every run first sweeps the tabs of closed tickets whose agent has been quiet for
-  an hour. `karakuri fanout --help` has the rest.
+  an hour, then resumes its effort's lost agents as `karakuri resume` does. `karakuri fanout --help` has the rest.
+- **`karakuri resume`**: brings back the agents of the role tabs that a reboot (a restart of herdr-core) or a killed
+  agent left as a bare shell, in every effort. It types the role's own command with `--resume <session>` (the
+  session `karakuri trust-clone` pinned and labelled) and one line saying what happened into that shell, so the tab,
+  its address and its place in the app stay as they were. Only tabs whose ticket is open and still assigned to you
+  come back, `hitl` ones without limit and the others within `--max-working`; a bare shell whose ticket is closed or
+  no longer yours is ended. A tab that cannot come back (no role or session recorded, a role that is not Claude Code,
+  a folder that is gone, an agent that exits at once or sits silent at a screen) gets the label
+  `karakuri.stuck=<cause>` and one comment on its ticket (a comment GitHub refuses is posted by a later run), and its
+  ticket stays claimed for you to decide. It waits up to 15 minutes for GitHub
+  first. `karakuri resume --help` has the rest.
 - **`karakuri slot run [-l <label>] -- <cmd>`**: waits for one of the machine's slots and runs a heavy job holding
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the
@@ -35,6 +45,9 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   `karakuri fanout` starts the first three on tickets. A change's author starts its critic from the other model
   vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one JSON object,
   to a file.
+- **The resume at boot** (home-manager module, `programs.karakuri.resume.enable`): the user unit `karakuri-resume`,
+  which runs `karakuri resume` right after the `herdr-core` unit. `journalctl --user -u karakuri-resume -b` shows
+  what it did.
 - **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
   into its agents' instructions: what herdr-core and `hc` are, when and how to spread prepared work with
   `karakuri fanout`, what to do after spreading and without herdr, and the helpers an agent may start.
@@ -89,9 +102,11 @@ The NixOS configuration:
     programs.karakuri = {
       enable = true;
       core.enable = true;
-      # The person the agents work for, as the templates and the section name them.
+      # The person the agents work for, as the templates, the section and a resumed hitl tab name them.
       userName = "Alice";
       roles.enable = true;
+      # Bring back the role tabs' agents at boot.
+      resume.enable = true;
     };
     # The section goes where the machine keeps its agents' instructions, for instance grove's:
     # programs.grove.extraAgentsDoc = lib.mkAfter config.home-manager.users.<account>.programs.karakuri.agentsDoc;
@@ -105,7 +120,12 @@ An alias can go elsewhere instead, such as on every account's PATH:
 
 ```nix
 home-manager.users.<account>.programs.karakuri.aliases = [ "agent-slot" ];
-environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout ];
+environment.systemPackages = [
+  # Built from the account's karakuri (finalPackage), so that a hitl tab it resumes names the person too.
+  (inputs.karakuri.packages.${pkgs.stdenv.hostPlatform.system}.herdr-fanout.override {
+    karakuri = config.home-manager.users.<account>.programs.karakuri.finalPackage;
+  })
+];
 ```
 
 `karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings

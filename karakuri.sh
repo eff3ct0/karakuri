@@ -16,6 +16,7 @@ Usage: karakuri <command> [arguments]
 
 Commands:
   fanout       spreads an effort's prepared work: one herdr tab per ticket, each running its role
+  resume       brings back the agents of role tabs left as bare shells by a reboot or a killed agent
   slot         the shared semaphore agents take before a heavy job
   trust-clone  start an agent past its trust dialog, on a pinned session
 
@@ -25,7 +26,7 @@ EOF
 }
 
 case ${1:-} in
-fanout | slot | trust-clone)
+fanout | resume | slot | trust-clone)
 	command=$1
 	shift
 	export KARAKURI_PROG=${KARAKURI_PROG:-karakuri $command}
