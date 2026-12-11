@@ -283,10 +283,18 @@ in
           [ "$(sed '1,/^---$/d' $t | grep -m1 -v '^$' | cut -c1-5)" = Role: ]
         done
         grep -q 'and Alice belong to the' $templates/critic-codex.md
+        # The roles karakuri fanout starts, by the names it starts them, each on Claude Code through trust-clone.
+        for role in hitl researcher implementer; do
+          grep -qx 'command: karakuri trust-clone claude --dangerously-skip-permissions --model opus' $templates/$role.md
+          grep -qx "Role: \`$role\`.*" $templates/$role.md
+        done
+        grep -q 'refill the effort: run `karakuri fanout` with no arguments' $templates/implementer.md
         [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
         # The section: rendered, and written nowhere by the module.
         [ "$(head -1 $agentsDocPath)" = '## karakuri' ]
         grep -q 'when Alice asks for one' $agentsDocPath
+        grep -qx '### Spreading prepared work' $agentsDocPath
+        grep -qF 'hc ls --label karakuri.effort=<effort URL>' $agentsDocPath
         absent @user@ $agentsDocPath
         absent '## karakuri' ${hmRoles}/home-files/
         # Off, or with only the name, nothing is written; roles without the name fail evaluation.

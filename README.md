@@ -6,10 +6,16 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 
 ## What it has today
 
-- **`karakuri fanout <map>`**: one herdr tab per ticket on a GitHub map's frontier (its open sub-issues with no open
-  blocker and no assignee), each with an agent on its ticket, claimed first. It writes the space and the named tabs
-  into herdr-core's `herdr-app` document, so the Herdr app shows them without doing anything, and it opens no more
-  agents than `--max-agents` leaves room for. `karakuri fanout --help` has the rest.
+- **`karakuri fanout [<effort>]`**: spreads an effort's prepared work, a GitHub map's frontier (its open sub-issues
+  with no open blocker and no assignee), into herdr tabs in the effort's own space: one tab per ticket that has a
+  role, named `#<n> <title>`, each ticket claimed first and its role's herdr-core template started on it (`hitl`,
+  `researcher` or `implementer`, from its `wayfinder:<type>` or `ready-for-agent` label). It labels each terminal
+  `karakuri.effort`, `karakuri.ticket`, `karakuri.role` and, given `--prompt`, `karakuri.prompt`, so that run with no
+  arguments from one of the effort's tabs it refills the effort, and it writes the space and the named tabs into
+  herdr-core's `herdr-app` document, so the Herdr app shows them without doing anything. `researcher` and
+  `implementer` start only while fewer than `--max-working` agents are working, no role opens past the
+  `--max-agents` sessions alive, and every run first sweeps the tabs of closed tickets whose agent has been quiet for
+  an hour. `karakuri fanout --help` has the rest.
 - **`karakuri slot run [-l <label>] -- <cmd>`**: waits for one of the machine's slots and runs a heavy job holding
   it (`flock`, freed by the kernel when the job ends, however it ends); `karakuri slot status` shows who holds each.
   The capacity is a number in `~/.local/state/agent-slots/capacity` (4 when missing), which whoever watches the
@@ -24,12 +30,14 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 - **The declared herdr-core** (home-manager module, `programs.karakuri.core.enable`): upstream's own release binary,
   pinned by its release's manifest, on the account's PATH, and a user unit that starts it at boot and moves an older
   running core onto it after a bump, keeping every terminal. See [The declared herdr-core](#the-declared-herdr-core).
-- **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `critic-codex` and `critic-claude`
-  in `~/.config/herdr-core/templates/`, which `hc templates` lists. A change's author starts its critic from the
-  other model vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one
-  JSON object, to a file.
+- **Role templates** (home-manager module, `programs.karakuri.roles.enable`): `hitl`, `researcher`, `implementer`,
+  `critic-codex` and `critic-claude` in `~/.config/herdr-core/templates/`, which `hc templates` lists.
+  `karakuri fanout` starts the first three on tickets. A change's author starts its critic from the other model
+  vendor's template, as its `hc` child; the critic runs the checks and writes its verdict, prose and one JSON object,
+  to a file.
 - **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
-  into its agents' instructions: what herdr-core and `hc` are, and the helpers an agent may start.
+  into its agents' instructions: what herdr-core and `hc` are, when and how to spread prepared work with
+  `karakuri fanout`, what to do after spreading and without herdr, and the helpers an agent may start.
 - **Resource bounds** (NixOS module): settings for the user managers' `app.slice`, where herdr-core's terminals and
   rootless Docker run, and for the nix-daemon, whose builds run outside it.
 
@@ -102,6 +110,7 @@ environment.systemPackages = [ inputs.karakuri.packages.${pkgs.stdenv.hostPlatfo
 
 `karakuri fanout` also needs `gh` (logged in) and `grove` on the account's PATH; karakuri brings neither. It brings
 herdr-core: `karakuri fanout` and `karakuri trust-clone` run the declared core, whether or not `core.enable` is set.
+The role templates `karakuri fanout` starts are written by `roles.enable`.
 
 ## The declared herdr-core
 
@@ -175,7 +184,7 @@ inputs; that update is the second gate, since it moves the `karakuri` input only
 ## The old names
 
 `herdr-fanout` and `agent-slot` are aliases of `karakuri fanout` and `karakuri slot`, packages of their own that print
-their own names, so running agents, the briefs they hand on and the instructions that name them keep working. They stay until the agents'
-instructions and role templates, which move here next, name `karakuri fanout` and `karakuri slot`, and for two weeks
-after that change is applied, so that briefs written before it have finished. Their removal is a pull request of its
-own. Until then, `karakuri fanout`'s default prompt keeps telling agents to take a slot with `agent-slot run`.
+their own names, so running agents, the briefs they hand on and the instructions that name them keep working.
+`karakuri fanout`'s default prompt, the agents' instructions and the role templates now name `karakuri fanout` and
+`karakuri slot`; the aliases stay for two weeks after a machine applies that change, so that briefs written before it
+have finished. Their removal is a pull request of its own.
