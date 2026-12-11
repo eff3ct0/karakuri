@@ -36,3 +36,15 @@ manifest (`nix/herdr-core/manifest.json`).
 **Installer's copy**:
 The `~/.local/bin/herdr-core` (and `hc` beside it) that herdr's installer wrote and the Herdr app's Update button
 rewrites; removed by hand once a machine runs the declared core.
+
+**Clone**:
+A repository's main checkout under the root, `<root>/<owner>/<repo>` (`~/git` by default). A worktree belongs to the
+clone its git common folder lies in, which is how Claude Code and Codex key their trust.
+
+**Trust**:
+An agent's record that a clone may run without its trust dialog: `projects["<clone>"].hasTrustDialogAccepted` in
+Claude Code's global file, or a `projects` table with `trust_level = "trusted"` for Codex.
+
+**Pinned session**:
+A Claude session started with an id `karakuri trust-clone` chose and wrote on its herdr-core terminal
+(`karakuri.claude.session`), so that it can be resumed by id rather than by folder.

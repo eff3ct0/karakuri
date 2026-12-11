@@ -1,9 +1,11 @@
 # karakuri
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
-which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with two subcommands in `libexec/`:
-`karakuri fanout` (`fanout.sh`), which spreads a map's frontier into herdr tabs, one agent per ticket, and
-`karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job; and a Nix flake (`nix/`) with its
+which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with three subcommands in `libexec/`:
+`karakuri fanout` (`fanout.sh`), which spreads a map's frontier into herdr tabs, one agent per ticket,
+`karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, and `karakuri trust-clone`
+(`trust-clone.sh`), which starts an agent past its trust dialog and pins a new Claude session to its herdr-core
+terminal; and a Nix flake (`nix/`) with its
 packages (`karakuri`, the aliases `herdr-fanout` and `agent-slot`, each a package of its own, and `herdr-core`, the
 declared core: upstream's release binary pinned by its release's manifest, `nix/herdr-core/`), a home-manager module
 that puts the command and the aliases chosen on an account's PATH, and with `core.enable` the declared core and the
@@ -28,21 +30,29 @@ next; each change implements a GitHub issue, read it before changing behaviour.
     their own names: their options, output, exit codes, the herdr labels and the `herdr-app` document they write, the
     `gh` claims, the slot folder (`~/.local/state/agent-slots`, `AGENT_SLOT_DIR`), its `capacity` file and
     `AGENT_SLOT_HELD`;
+  - `karakuri trust-clone <agent command…>`: the clones it trusts (`<root>/<owner>/<repo>` and their worktrees, the
+    root being `KARAKURI_GIT_ROOT` or `~/git`), the entry it merges into Claude Code's global file
+    (`$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`) under Claude's lock, the `-c` it gives `codex`, the
+    terminal label `karakuri.claude.session` and the `--session-id` it gives a new Claude session, and that it `exec`s
+    the command;
   - the declared core: the package `herdr-core` (`bin/herdr-core` and `bin/hc`, at the version of
     `nix/herdr-core/manifest.json`), and the user unit `herdr-core` that `programs.karakuri.core.enable` writes. A
     core bump is a new manifest here, which a machine gets by moving its `karakuri` input; the manifest is never
     older than any core a consuming machine runs, since saved state only moves forward;
-  - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout` runs the
-    declared core, a runtime input of its package.
+  - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout` and
+    `karakuri trust-clone` run the declared core, a runtime input of their scripts.
 - It drives herdr-core (its CLI and its `herdr-app` document) and `gh`, which are not repos of ours, and packages
-  herdr-core's release binary from `releases.herdr.dev`.
+  herdr-core's release binary from `releases.herdr.dev`. `karakuri trust-clone` writes into Claude Code's global file
+  through Claude's own lock (`<file>.lock`, a directory, stale after 10 s): an undocumented protocol, which
+  `test/trust-clone.sh` checks against the Claude Code of the `nixpkgs-unstable` input.
 
 ## Run
 
 - `nix run . -- <command>`, or `./karakuri.sh <command>` from this checkout, with jq, gh, flock and herdr-core on the
   PATH (`nix develop` brings them).
 - Try `karakuri fanout` without touching anything: `--dry-run`. Try `karakuri slot` without the machine's slots:
-  `AGENT_SLOT_DIR=$(mktemp -d) ./karakuri.sh slot status`.
+  `AGENT_SLOT_DIR=$(mktemp -d) ./karakuri.sh slot status`. `karakuri trust-clone` writes the account's real Claude
+  Code file: try it with `CLAUDE_CONFIG_DIR` and `KARAKURI_GIT_ROOT` in scratch folders, as its test does.
 - `nix build .#karakuri` builds the command; `nix build .#herdr-fanout .#agent-slot` the aliases; `nix build
   .#herdr-core` the declared core.
 - Bump the declared core: `nix develop -c nix/herdr-core/update.sh`, which moves the pin only forward; README.md,
@@ -62,6 +72,11 @@ next; each change implements a GitHub issue, read it before changing behaviour.
     scratch folder.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
+  - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,
+    worktree and `CLAUDE_CONFIG_DIR`, fake `claude` and `codex`, and a real herdr-core started in scratch folders as
+    fanout's test does. Its last cases run the real Claude Code on the PATH (unfree: the `nixpkgs-unstable` input's in
+    `nix develop` and `nix flake check`, devenv's nixpkgs' in `devenv test`): it starts in the Nix build sandbox without network or login, and herdr-core
+    reports whether it stopped at the trust dialog; the test's header says more.
   - `test/herdr-core-update.bats`: `nix/herdr-core/update.sh` against fake releases (`file://` URLs) and a copy of
     the pin.
   - New behaviour gets a case there; a fake grows with any new `gh` or herdr-core call.

@@ -7,11 +7,11 @@ setup() {
 	export AGENT_SLOT_DIR=$BATS_TEST_TMPDIR/slots
 }
 
-@test "karakuri --help names both commands and the aliases" {
+@test "karakuri --help names every command and the aliases" {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  fanout    "* && $output == *"  slot      "* ]]
+	[[ $output == *"  fanout    "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 

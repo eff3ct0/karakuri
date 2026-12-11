@@ -15,8 +15,9 @@ usage() {
 Usage: karakuri <command> [arguments]
 
 Commands:
-  fanout    one herdr tab per ticket on a map's frontier, each with an agent on its ticket
-  slot      the shared semaphore agents take before a heavy job
+  fanout       one herdr tab per ticket on a map's frontier, each with an agent on its ticket
+  slot         the shared semaphore agents take before a heavy job
+  trust-clone  start an agent past its trust dialog, on a pinned session
 
 `karakuri <command> --help` explains each one. herdr-fanout and agent-slot are aliases of
 `karakuri fanout` and `karakuri slot`.
@@ -24,7 +25,7 @@ EOF
 }
 
 case ${1:-} in
-fanout | slot)
+fanout | slot | trust-clone)
 	command=$1
 	shift
 	export KARAKURI_PROG=${KARAKURI_PROG:-karakuri $command}
