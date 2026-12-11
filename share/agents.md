@@ -44,8 +44,9 @@ each ticket claimed before its role starts on it.
 
 - **The effort is its orchestrator's.** The tracker stays the record: resolution comments, closed tickets, pushed
   branches, pull requests. The effort's orchestrator keeps it moving: its tabs tell it when they finish, and it
-  refills the effort; a tab refills the effort itself only when no orchestrator is live. The tabs need nothing from
-  you.
+  refills the effort; a tab refills the effort itself only when no orchestrator is live. Each tab ends itself with
+  `karakuri done` once its work is done, so finished tabs leave the list; the tabs of closed tickets whose agent has
+  been quiet for an hour go at the next `karakuri fanout`. The tabs need nothing from you.
 - **How an effort is going**: its tracker, and `hc ls --label karakuri.effort=<effort URL>`.
 - **A tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.
   It brings back role tabs and the Claude sessions of @user@'s own tabs that were at work, leaves on an idle one's
@@ -66,8 +67,12 @@ each ticket claimed before its role starts on it.
   `<hc from="t7 …">[from …] …</hc>`: answer it with `karakuri msg t7 "<answer>"`. With no live addressee it sends
   nothing and exits 3.
 - **In an effort's tab**, more work you are asked for, anything outside your ticket, a decision, a blocker and the
-  end of your ticket go to your orchestrator through `karakuri msg orchestrator`, instead of being acted on. Your
-  role's instructions say how.
+  end of your ticket go to your orchestrator, instead of being acted on: the end through `karakuri done`, the rest
+  through `karakuri msg orchestrator`. Your role's instructions say how.
+- **`karakuri done ["<one line>"]`** is the last act of an effort's tab, and of its orchestrator, once its role's
+  work is done. Run it from your worktree: it refuses while anything there is uncommitted or unpushed, tells your
+  orchestrator (with none live, it refills the effort itself), then ends your terminal, which closes your tab and
+  your session. The resources agent never runs it.
 - **Heavy jobs** still take a slot with `karakuri slot run`, with no message to anyone.
 
 ### Without herdr
@@ -86,7 +91,8 @@ each ticket claimed before its role starts on it.
   spreading, your change's critic ("Finishing a change"), and when @user@ asks for one. The `hc` manual's
   "Delegate a task" applies within them. Once you have your critic's verdict, attach its JSON to the commit it
   reviewed as a git note under `refs/notes/critic` (`git notes --ref=critic add -F <json file> <head>`) and push
-  `refs/notes/critic` with the branch (`git push origin <branch> refs/notes/critic`).
+  `refs/notes/critic` with the branch (`git push origin <branch> refs/notes/critic`). Then end the critic's
+  terminal, so that no critic lingers in the list: `hc kill <name>`, then `hc rm <name>`.
 - **Programs.** Run anything that takes minutes (building a host, VM tests, a whole test suite, `gh run watch`) as
   an `hc` terminal of your own: `hc run --bg --no-notify --name <name> -- <command>`, then `hc wait <name>`, then
   `hc read <name> --lines <n>` for its output, and `hc rm <name>` once you have it. `hc wait` exits 0 whatever the

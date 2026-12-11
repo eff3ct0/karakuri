@@ -45,6 +45,11 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   orchestrator of its effort (or of its space), to the machine's resources agent, or to a terminal, prefixed with
   `[from <space>/<tab> <role>]`. It finds them by their labels (`karakuri.role`, `karakuri.effort`, `herdr.space`), and
   sends only to a live agent: with none, it says so, sends nothing and exits 3.
+- **`karakuri done [<report>]`**: an agent's last step once its work is done. It refuses while the git working tree it
+  runs in has anything uncommitted or unpushed; then it tells the orchestrator of the agent's effort through
+  `karakuri msg` (with none live, it refills the effort itself with `karakuri fanout`), takes the agent's tab out of
+  the `herdr-app` document and ends its terminal, so finished agents leave the list. The resources agent never runs it.
+  The role templates end with it; the sweep of closed tickets' quiet tabs stays for agents that die or forget.
 - **`karakuri trust-clone <agent command…>`**: starts an agent past its trust dialog. In a clone
   `~/git/<owner>/<repo>`, or one of its worktrees, it trusts the clone for `claude` (merging the clone's
   `hasTrustDialogAccepted` into Claude Code's global file, under Claude's own lock) or for `codex` (a `-c` table on its

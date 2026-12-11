@@ -81,6 +81,10 @@ The orchestrators and the resources agent: `karakuri fanout` and `karakuri resum
 A live herdr-core terminal whose agent reports a status to the core; not the bare shell left in a terminal once its
 agent exits. Only a live agent gets a `karakuri msg`.
 
+**Done**:
+An agent's last step, `karakuri done`: once its work counts as done, and nothing in its working tree is uncommitted or
+unpushed, it tells its orchestrator and ends its own terminal, which closes its tab and ends its session.
+
 **Slot**:
 One of the machine's places for a heavy job (a build, a test suite, a container), held as an `flock` for as long as
 the job runs.
