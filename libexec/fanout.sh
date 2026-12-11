@@ -8,6 +8,10 @@
 # the version it returned, retried on `conflict`).
 #
 # One run, under a lock every run on this machine shares:
+#   0. the own-tab pass: the Claude sessions of the tabs a person opened, which `karakuri session-label` labels, lost
+#      to a restart or a killed process: one lost during a turn is resumed, at most once per boot; one lost while idle
+#      is offered, its resume command left on its zsh prompt; with --own-offers (what `karakuri resume` runs before it
+#      waits for GitHub), only the offers, and nothing else happens;
 #   1. the sweep: role tabs whose ticket is closed and whose agent has been quiet for an hour end, and leave the
 #      document; so does a recovery shell (below) whose ticket is closed or no longer assigned to the runner, at once;
 #   2. the resume: the effort's role tabs whose agent was lost (a recovery shell) get their agent back, on its own
@@ -71,11 +75,21 @@ Options:
   --max-working <n> researcher and implementer start only while fewer than n agents are working on
                     this machine, counting those this run started; default 6. hitl has no such cap
   --dry-run         print what it would do: claims, starts, ends and writes nothing
-  --resume          only bring back the lost agents of every effort's role tabs (what
-                    `karakuri resume` runs): no effort, nothing spread
+  --resume          only bring back the lost Claude sessions of own tabs and the lost agents of
+                    every effort's role tabs (what `karakuri resume` runs): no effort, nothing spread
+  --own-offers      only offer the lost idle Claude sessions of own tabs, which needs no network
+                    (what `karakuri resume` runs before it waits for GitHub)
   -h, --help        this help
 
-Every run first sweeps the tabs of closed tickets: a terminal labelled karakuri.ticket whose ticket
+Every run first brings back the Claude sessions of your own tabs (the tabs without a karakuri.ticket
+or karakuri.role label), which `karakuri session-label` keeps labelled (karakuri.claude.*): a tab
+whose own shell is in front again while the Claude process it recorded is gone held a Claude that
+was lost. Lost during a turn, it is resumed in that shell, told what happened, at most once per
+session per boot; lost while idle, its resume command is left on its zsh prompt, unrun, once per
+shell. One that cannot come back is labelled karakuri.claude.stuck=<cause>, its command offered,
+and never tried again. A Claude suspended with Ctrl+Z is left alone.
+
+Then it sweeps the tabs of closed tickets: a terminal labelled karakuri.ticket whose ticket
 is closed ends once its agent has been idle or done for an hour, and its tab leaves the document;
 a finished one is removed. The terminal it runs in, open tickets, working or blocked agents and
 terminals without that label are never touched. A recovery shell, the bare shell herdr-core leaves
@@ -116,6 +130,7 @@ max_agents=16
 max_working=6
 dry_run=false
 resume_only=false
+own_offers_only=false
 effort_ref=""
 while (($#)); do
 	case $1 in
@@ -142,6 +157,11 @@ while (($#)); do
 		resume_only=true
 		shift
 		;;
+	--own-offers)
+		resume_only=true
+		own_offers_only=true
+		shift
+		;;
 	-h | --help)
 		usage
 		exit 0
@@ -155,6 +175,7 @@ while (($#)); do
 	esac
 done
 if $resume_only; then
+	! $own_offers_only || [[ -z $effort_ref ]] || die "--own-offers takes no effort: it offers in every own tab"
 	[[ -z $effort_ref ]] || die "--resume takes no effort: it resumes every effort's tabs"
 elif [[ -z $effort_ref && -z ${HC_TERMINAL_ID:-} ]]; then
 	usage >&2
@@ -238,18 +259,6 @@ if ! $dry_run; then
 	if ! flock -n "$lock_fd"; then
 		echo "$prog: another run holds $lock; waiting for it" >&2
 		flock "$lock_fd"
-	fi
-fi
-
-# The effort: its canonical spelling (grove clones by it, and its label carries it) and whether it is a wayfinder map.
-effort_url=""
-if ! $resume_only; then
-	map_json=$(gh api "repos/$repo/issues/$map_number") || die "cannot read $repo#$map_number"
-	effort_url=$(jq -r .html_url <<<"$map_json")
-	[[ $effort_url =~ ^https://github\.com/([^/]+/[^/]+)/issues/ ]] && repo=${BASH_REMATCH[1]}
-	wayfinder=$(jq -r '[.labels[].name] | index("wayfinder:map") != null' <<<"$map_json")
-	if ! $prompt_given && [[ $(jq -r '.["karakuri.effort"] // empty' <<<"$here") == "$effort_url" ]]; then
-		prompt=$(jq -r '.["karakuri.prompt"] // empty' <<<"$here")
 	fi
 fi
 
@@ -344,6 +353,229 @@ read_ticket() {
 	esac
 }
 
+# The run's status: 1 once something it should have done is left for a later run.
+failed=0
+
+# The resume, of own tabs and role tabs. What a resumed agent is told, as one line, so that the shell takes it as one
+# command: a role tab's names its ticket (hitl, or not), an own tab's (own) has none.
+message() {
+	local hitl=$1 ticket=${2:-} text
+	if [[ $hitl == own ]]; then
+		printf '%s' "karakuri resumed this session: $(uname -n) restarted or your process was killed during your last turn. If $user_name interrupted that turn, or it ended waiting for $user_name's answer, say in one line that you were resumed, and wait. Otherwise check the real state before you go on: your worktree (git status, what is pushed), and what you ran in the background or as hc children, your critic included. Start again only what is gone, say in one line that you were resumed, then carry on with what you were doing."
+		return 0
+	fi
+	text="karakuri resumed this session: $(uname -n) restarted or your process was killed while you worked on $ticket, which is still claimed. Check the real state before you go on: the ticket (still open, still assigned, new comments), your worktree (git status, what is pushed), and what you ran in the background or as hc children, your critic included. Start again only what is gone, then"
+	if [[ $hitl == true ]]; then
+		text+=" tell $user_name in two lines where you were, and wait."
+	else
+		text+=" carry on."
+	fi
+	printf '%s' "$text"
+}
+
+# Where a terminal is shown: `<space> / <tab> (<terminal>)`, from the document, else the terminal alone.
+where_of() {
+	jq -r --arg t "$1" '[(.value.spaces // [])[] | . as $s | (.tabs // [])[]
+		| select([.. | .terminal? // empty] | index($t)) | "\($s.name // "") / \(.name // "")"][0] // empty
+		| "\(.) (\($t))"' <<<"$doc" | grep . || echo "$1"
+}
+
+# KARAKURI_RESUME_WATCH: how long, in seconds, a resumed agent, own or a role's, has to report its status (60 by
+# default; tests shorten it).
+watch_s=${KARAKURI_RESUME_WATCH:-60}
+[[ $watch_s =~ ^[1-9][0-9]*$ ]] || die "KARAKURI_RESUME_WATCH takes a positive number of seconds"
+
+# The own-tab pass: the Claude sessions of the tabs a person opened (no karakuri.ticket or karakuri.role label), which
+# `karakuri session-label` keeps labelled. Such a tab held a Claude that was lost when it still has its
+# karakuri.claude.session label, its own shell is in front (the terminal's root process, a shell), and the Claude
+# process its karakuri.claude.proc label names is gone: another boot, no such pid, or a pid reused with another start
+# time. A Claude suspended with Ctrl+Z still exists, so it is left alone, as is one the person ended (the hook removed
+# its labels).
+#   lost during a turn (karakuri.claude.turn working, or resuming when a resume did not take): resumed with a message,
+#     at most once per session per boot (karakuri.claude.resumed=<boot id>/<session>); lost again in the same boot, it
+#     is stuck, so that resuming never feeds the load that killed it;
+#   lost while idle: offered, its resume command put on its zsh prompt (print -z), unrun, once per shell
+#     (karakuri.claude.offered=<shell pid>); only zsh has print -z, so another shell gets nothing, and the report says so.
+# A tab that cannot come back gets karakuri.claude.stuck=<cause> and its command offered; it is never tried again, and
+# every run reports it. A new session in the tab clears that label. The cap does not hold own tabs back.
+boot_id=$(</proc/sys/kernel/random/boot_id)
+own_resumed=0
+own_up='[]'
+
+# Whether the Claude process a record's karakuri.claude.proc label names (<boot id>/<pid>/<start time>) still exists.
+claude_alive() {
+	local b pid start s f
+	IFS=/ read -r b pid start < <(jq -r '.labels["karakuri.claude.proc"] // ""' <<<"$1")
+	[[ -n ${pid:-} && $b == "$boot_id" ]] || return 1
+	s=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+	read -r -a f <<<"${s##*) }"
+	[[ ${f[19]} == "$start" ]]
+}
+
+# The command that resumes a record's session, from the labels the hook left: `cd <folder> && claude
+# [--dangerously-skip-permissions] --resume <session> [<message>]`. No --model: the session brings its own back. No
+# exec: the tab is the person's shell, back in front when Claude exits, as before the loss.
+own_command() {
+	local rec=$1 folder session flags=""
+	folder=$(jq -r '.labels["karakuri.claude.cwd"] // .cwd // "."' <<<"$rec")
+	session=$(jq -r '.labels["karakuri.claude.session"]' <<<"$rec")
+	[[ $(jq -r '.labels["karakuri.claude.bypass"] // ""' <<<"$rec") != 1 ]] || flags=" --dangerously-skip-permissions"
+	printf 'cd %q && claude%s --resume %s' "$folder" "$flags" "$session"
+	[[ -z ${2:-} ]] || printf ' %q' "$2"
+}
+
+# Offers a record's session on its zsh prompt, once per shell. The leading space keeps the line out of zsh's history
+# (HIST_IGNORE_SPACE).
+own_offer() {
+	local t=$1 rec=$2 where=$3 why=$4 session
+	session=$(jq -r '.labels["karakuri.claude.session"]' <<<"$rec")
+	if ! jq -e '(.foreground.argv[0] // "") | test("(^|/)-?zsh$")' <<<"$rec" >/dev/null; then
+		echo "$where: $why; its Claude session $session is not offered, its shell is not zsh"
+		return 0
+	fi
+	if $dry_run; then
+		echo "$where: $why; would offer its Claude session $session on its prompt"
+		return 0
+	fi
+	if hc send "$t" " print -z -- $(printf '%q' "$(own_command "$rec")")" >/dev/null 2>&1 &&
+		hc label "$t" "karakuri.claude.offered=$(jq -r .pid <<<"$rec")" >/dev/null 2>&1; then
+		echo "$where: $why; its Claude session $session is offered on its prompt"
+	else
+		echo "$where: $why; cannot offer its Claude session $session, the next run tries again" >&2
+		failed=1
+	fi
+}
+
+# Labels a record's tab stuck with a cause, then offers its command.
+own_stuck() {
+	local t=$1 rec=$2 where=$3 cause=$4
+	if $dry_run; then
+		echo "$where: would be labelled stuck, $cause"
+		own_offer "$t" "$rec" "$where" "cannot come back, $cause"
+		return 0
+	fi
+	# The mark first: a tab is offered only once it is marked, so that no later run resumes it.
+	if ! hc label "$t" "karakuri.claude.stuck=$cause" >/dev/null 2>&1; then
+		echo "$where: cannot come back, $cause; cannot mark it stuck, the next run tries again" >&2
+		failed=1
+		return 0
+	fi
+	own_offer "$t" "$rec" "$where" "cannot come back, $cause; never tried again"
+}
+
+own_tabs() {
+	local list t rec labels session where decision why i now outcome screen
+	list=$(hc ls --json) || die "cannot list the terminals of herdr-core"
+	for t in $(jq -r '.terminals[]?.address' <<<"$list"); do
+		[[ $t != "${HC_TERMINAL_ID:-}" ]] || continue
+		rec=$(hc get "$t" --json 2>/dev/null) || continue
+		labels=$(jq -c '.labels // {}' <<<"$rec")
+		# Role tabs come back through their role (resume_tabs, below).
+		jq -e 'has("karakuri.ticket") or has("karakuri.role") | not' <<<"$labels" >/dev/null || continue
+		session=$(jq -r '.["karakuri.claude.session"] // empty' <<<"$labels")
+		[[ -n $session ]] || continue
+		where=$(where_of "$t")
+		why=$(jq -r '.["karakuri.claude.stuck"] // empty' <<<"$labels")
+		if [[ -n $why ]]; then
+			echo "$where: left as it is, its Claude session $session could not come back ($why)"
+			continue
+		fi
+		# A core that just started gives a kept terminal its recovery shell a moment after the record: up to 10 s.
+		for ((i = 0; i < 50; i++)); do
+			jq -e '.foreground != null' <<<"$rec" >/dev/null && break
+			sleep 0.2
+			rec=$(hc get "$t" --json 2>/dev/null) || continue 2
+		done
+		jq -e 'def shell: test("(^|/)-?(ba|z|fi|da|k)?sh$");
+			.foreground != null and .foreground.pid == .pid and ((.foreground.argv[0] // "") | shell)' \
+			<<<"$rec" >/dev/null || continue
+		! claude_alive "$rec" || continue
+		decision=$(jq -r --arg resumed "$boot_id/$session" --arg pid "$(jq -r .pid <<<"$rec")" '
+			if .["karakuri.claude.turn"] == "working" or .["karakuri.claude.turn"] == "resuming" then
+				if .["karakuri.claude.resumed"] == $resumed then "again" else "resume" end
+			elif .["karakuri.claude.offered"] == $pid then "offered"
+			else "offer" end' <<<"$labels")
+		# Nothing is typed from a label that is no session id.
+		if [[ ! $session =~ ^[A-Za-z0-9-]+$ ]]; then
+			$dry_run || hc label "$t" "karakuri.claude.stuck=no session id" >/dev/null 2>&1 || failed=1
+			echo "$where: cannot come back, its karakuri.claude.session label is no session id; nothing offered"
+			continue
+		fi
+		case $decision in
+		offered) ;;
+		offer) own_offer "$t" "$rec" "$where" "its Claude was lost while idle" ;;
+		again) own_stuck "$t" "$rec" "$where" "lost again after its resume in this boot" ;;
+		resume)
+			if $own_offers_only; then
+				echo "$where: its Claude was lost while working; resumed once GitHub answers"
+				continue
+			fi
+			if $dry_run; then
+				echo "$where: its Claude was lost while working; would resume its session $session"
+				continue
+			fi
+			# karakuri.claude.turn=resuming until the resumed Claude's own hook says otherwise; herdr.seen=0 has the app
+			# flag the tab when the resumed turn ends.
+			# The once-per-boot mark first: nothing is typed unless it holds, so that a failure later in this run, or
+			# a loss of the resumed Claude, never brings a second resume in this boot.
+			if ! hc label "$t" herdr.seen=0 karakuri.claude.turn=resuming "karakuri.claude.resumed=$boot_id/$session" \
+				>/dev/null 2>&1; then
+				echo "$where: its Claude was lost while working; cannot mark its resume, the next run tries again" >&2
+				failed=1
+				continue
+			fi
+			outcome=pending
+			if hc send "$t" " $(own_command "$rec" "$(message own)")" >/dev/null 2>&1; then
+				# Up only on a status of Claude's own: the foreground proves nothing.
+				for ((i = 0; i < watch_s * 5; i++)); do
+					sleep 0.2
+					now=$(hc get "$t" --json 2>/dev/null) || continue
+					if jq -e '.status != null' <<<"$now" >/dev/null; then
+						outcome=up
+						break
+					fi
+				done
+			else
+				now=$rec
+			fi
+			if [[ $outcome == up ]]; then
+				echo "$where: its Claude was lost while working; resumed its session $session"
+				own_resumed=$((own_resumed + 1))
+				own_up=$(jq -c --arg t "$t" '. + [$t]' <<<"$own_up")
+			elif jq -e '.foreground.pid == .pid' <<<"$now" >/dev/null; then
+				# The shell is back in front with no status: Claude exited at once, or never started.
+				why="did not start"
+				screen=$(hc read "$t" 2>/dev/null) || screen=""
+				[[ $screen != *"No conversation found"* ]] || why="session not found"
+				own_stuck "$t" "$now" "$where" "$why"
+			else
+				hc label "$t" karakuri.claude.stuck=silent >/dev/null 2>&1 || failed=1
+				echo "$where: cannot come back, silent: something in front never reported (a sign-in or trust screen?)"
+			fi
+			;;
+		*) ;;
+		esac
+	done
+}
+
+own_tabs
+if $own_offers_only; then
+	exit "$failed"
+fi
+
+# The effort, read after the own-tab pass, which needs no GitHub: its canonical spelling (grove clones by it, and its
+# label carries it) and whether it is a wayfinder map.
+effort_url=""
+if ! $resume_only; then
+	map_json=$(gh api "repos/$repo/issues/$map_number") || die "cannot read $repo#$map_number"
+	effort_url=$(jq -r .html_url <<<"$map_json")
+	[[ $effort_url =~ ^https://github\.com/([^/]+/[^/]+)/issues/ ]] && repo=${BASH_REMATCH[1]}
+	wayfinder=$(jq -r '[.labels[].name] | index("wayfinder:map") != null' <<<"$map_json")
+	if ! $prompt_given && [[ $(jq -r '.["karakuri.effort"] // empty' <<<"$here") == "$effort_url" ]]; then
+		prompt=$(jq -r '.["karakuri.prompt"] // empty' <<<"$here")
+	fi
+fi
+
 # The sweep: the role tabs of closed tickets, on every run, whatever their effort.
 now_ms=$(($(date +%s%N) / 1000000))
 hour_ms=3600000
@@ -433,7 +665,6 @@ write_doc() {
 # Ends the run: writes the document when this run changed what it shows, and exits with the run's status. A failed
 # write ends every terminal this run started and unclaims its ticket, since a terminal under no named tab would carry
 # neither its ticket's name nor its effort's space.
-failed=0
 finish() {
 	local why t
 	swept_pending=false
@@ -455,27 +686,11 @@ finish() {
 # them.
 live=$(hc ls --json) || die "cannot count the agents running in herdr-core"
 running=$(jq '[.terminals[]? | select(.agent == "claude-code" and .state == "live")] | length' <<<"$live")
-working=$(jq '[.terminals[]? | select(.state == "live" and .status == "working")] | length' <<<"$live")
+# The own tabs resumed above count as working, whatever they report yet.
+working=$(jq --argjson own "$own_up" '[.terminals[]? | select(.state == "live" and .status == "working"
+	and (.address as $t | $own | index($t) | not))] | length' <<<"$live")
+working=$((working + own_resumed))
 afk=0
-
-# The resume. What a resumed agent is told, as one line, so that the shell takes it as one command.
-message() {
-	local hitl=$1 ticket=$2 text
-	text="karakuri resumed this session: $(uname -n) restarted or your process was killed while you worked on $ticket, which is still claimed. Check the real state before you go on: the ticket (still open, still assigned, new comments), your worktree (git status, what is pushed), and what you ran in the background or as hc children, your critic included. Start again only what is gone, then"
-	if $hitl; then
-		text+=" tell $user_name in two lines where you were, and wait."
-	else
-		text+=" carry on."
-	fi
-	printf '%s' "$text"
-}
-
-# Where a terminal is shown: `<space> / <tab> (<terminal>)`, from the document, else the terminal alone.
-where_of() {
-	jq -r --arg t "$1" '[(.value.spaces // [])[] | . as $s | (.tabs // [])[]
-		| select([.. | .terminal? // empty] | index($t)) | "\($s.name // "") / \(.name // "")"][0] // empty
-		| "\(.) (\($t))"' <<<"$doc" | grep . || echo "$1"
-}
 
 # The agent a role's command runs: its first word, past `karakuri trust-clone`.
 agent_of() {
@@ -545,11 +760,7 @@ wanted_back() {
 # A tab comes back when its ticket is open and assigned to me; hitl without limit, the others while fewer than
 # --max-working agents work, counting those resumed here. Each comes back in the terminal it had: the role's own
 # command with --resume <session>, exec'ed in the shell's place, so that the tab closes when the agent exits.
-# KARAKURI_RESUME_WATCH: how long, in seconds, a resumed agent has to report its status (60 by default; tests shorten
-# it).
 resumed=0
-watch_s=${KARAKURI_RESUME_WATCH:-60}
-[[ $watch_s =~ ^[1-9][0-9]*$ ]] || die "KARAKURI_RESUME_WATCH takes a positive number of seconds"
 templates=""
 resume_tabs() {
 	local effort=$1 t rec labels ticket where cause role command agent session cwd hitl line now outcome i
@@ -674,7 +885,7 @@ resume_tabs() {
 
 resume_tabs "$effort_url"
 if $resume_only; then
-	echo "$prog: $resumed agent(s) resumed"
+	echo "$prog: $((own_resumed + resumed)) agent(s) resumed"
 	finish
 fi
 

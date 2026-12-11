@@ -1,14 +1,30 @@
 # karakuri's NixOS module, flake.nix's nixosModules.default: the machine-wide bounds that keep agents behind the
-# services a machine is for. Agents' terminals (herdr-core's) and rootless containers run in each user manager's
-# app.slice; the Nix builds they trigger run in the nix-daemon's own cgroup, outside it, so each gets its own bounds.
-# Every option is empty or null by default, which writes nothing: the values are the machine's.
+# services a machine is for, and karakuri's Claude Code hook. Agents' terminals (herdr-core's) and rootless containers
+# run in each user manager's app.slice; the Nix builds they trigger run in the nix-daemon's own cgroup, outside it, so
+# each gets its own bounds. Every option is empty, null or false by default, which writes nothing: the values are the
+# machine's.
+self:
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
   cfg = config.karakuri.resources;
+  labels = config.karakuri.claudeCode.sessionLabels;
+  # The hook on each event it handles, as Claude Code's settings take hooks.
+  hook = {
+    type = "command";
+    command = "${lib.getExe labels.package} session-label";
+  };
+  events = [
+    "SessionStart"
+    "UserPromptSubmit"
+    "Stop"
+    "StopFailure"
+    "SessionEnd"
+  ];
   inherit (lib) mkOption types;
   unitSettings = types.attrsOf (
     types.oneOf [
@@ -99,7 +115,29 @@ in
     };
   };
 
+  options.karakuri.claudeCode.sessionLabels = {
+    enable = lib.mkEnableOption ''
+      karakuri's Claude Code hook (`karakuri session-label`), which keeps each herdr terminal labelled with the Claude
+      session in its foreground (`karakuri.claude.*`), so that a session lost to a reboot or a killed process can be
+      brought back. It is written as the managed-settings drop-in `/etc/claude-code/managed-settings.d/karakuri.json`,
+      on SessionStart, UserPromptSubmit, Stop, StopFailure and SessionEnd, beside whatever
+      `managed-settings.json` holds: Claude Code merges the drop-ins into it, and hooks from both add up
+    '';
+
+    package = mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.karakuri;
+      defaultText = lib.literalExpression "karakuri.packages.\${system}.karakuri";
+      description = "The karakuri package whose `karakuri session-label` the drop-in runs.";
+    };
+  };
+
   config = lib.mkMerge [
+    (lib.mkIf labels.enable {
+      environment.etc."claude-code/managed-settings.d/karakuri.json".text = builtins.toJSON {
+        hooks = lib.genAttrs events (_: [ { hooks = [ hook ]; } ]);
+      };
+    })
     (lib.mkIf (cfg.appSlice != { }) { systemd.user.slices.app.sliceConfig = cfg.appSlice; })
     (lib.mkIf (cfg.nixDaemon.maxJobs != null) { nix.settings.max-jobs = cfg.nixDaemon.maxJobs; })
     (lib.mkIf (cfg.nixDaemon.cores != null) { nix.settings.cores = cfg.nixDaemon.cores; })

@@ -61,11 +61,24 @@ let
     ];
     text = builtins.readFile ../libexec/trust-clone.sh;
   };
+  # A Claude Code hook: it never fails Claude, so no errexit, nounset or pipefail (exit 2 from UserPromptSubmit would
+  # block the prompt). herdr-core is the declared core, as fanout's is.
+  sessionLabel = writeShellApplication {
+    name = "session-label.sh";
+    runtimeInputs = [
+      coreutils
+      jq
+      herdr-core
+    ];
+    bashOptions = [ ];
+    text = builtins.readFile ../libexec/session-label.sh;
+  };
   libexec = linkFarm "karakuri-libexec" {
     "fanout.sh" = lib.getExe fanout;
     "resume.sh" = lib.getExe resume;
     "slot.sh" = lib.getExe slot;
     "trust-clone.sh" = lib.getExe trust-clone;
+    "session-label.sh" = lib.getExe sessionLabel;
   };
   karakuri = writeShellApplication {
     name = "karakuri";
@@ -80,6 +93,7 @@ runCommand "karakuri"
       inherit
         fanout
         resume
+        sessionLabel
         slot
         trust-clone
         userName

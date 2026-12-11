@@ -39,6 +39,13 @@ first step of every `karakuri fanout` run for its effort). A tab that cannot com
 one comment and stays claimed, and its terminal the label `karakuri.stuck` (with `karakuri.stuck.comment=pending`
 until that comment is posted: every later run tries it again).
 
+**Own tab**:
+A herdr tab a person opened, not karakuri: no `karakuri.ticket` or `karakuri.role` label. `karakuri session-label`
+labels the Claude session it runs (`karakuri.claude.*`); one lost to a reboot or a kill comes back through the
+**own-tab pass**, the first step of `karakuri resume` and of every `karakuri fanout` run: resumed when it was lost
+during a turn, **offered** when it was lost while idle (its resume command left on its zsh prompt, unrun), and
+**stuck** (`karakuri.claude.stuck`) when it cannot come back.
+
 **Claim**:
 Assigning a ticket to oneself before its agent starts, so that a second run, by anyone, skips it. A ticket whose agent
 did not start is unclaimed again.

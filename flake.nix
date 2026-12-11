@@ -55,8 +55,9 @@
       # The command and the aliases chosen on an account's PATH, and the declared herdr-core with its user unit.
       homeManagerModules.default = import ./nix/home-manager.nix self;
 
-      # The machine-wide resource bounds for agents: the user managers' app.slice and the nix-daemon.
-      nixosModules.default = ./nix/nixos.nix;
+      # The machine-wide resource bounds for agents (the user managers' app.slice and the nix-daemon), and the Claude
+      # Code hook that labels herdr terminals with their sessions.
+      nixosModules.default = import ./nix/nixos.nix self;
 
       checks = forAllSystems (
         pkgs:
@@ -82,6 +83,7 @@
             jq
             shellcheck
             util-linux
+            zsh
             nixfmt
             self.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
             (claudeCode pkgs.stdenv.hostPlatform.system)

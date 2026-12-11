@@ -1,10 +1,12 @@
 # karakuri
 
 The agent layer on top of herdr: what makes coding agents on one machine work together, apart from herdr itself,
-which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with four subcommands in `libexec/`:
+which stays vanilla. Today it is a bash command, `karakuri` (`karakuri.sh`), with five subcommands in `libexec/`:
 `karakuri fanout` (`fanout.sh`), which spreads an effort's prepared work into herdr tabs, one role per ticket,
-`karakuri resume` (`resume.sh`, which runs `fanout.sh --resume`: fanout's own resume step), which brings back the
-agents a reboot or a killed process left as bare shells in those tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, and `karakuri trust-clone`
+`karakuri resume` (`resume.sh`, which runs `fanout.sh --own-offers`, then `fanout.sh --resume`: fanout's own resume
+step), which brings back the agents a reboot or a killed process left as bare shells in those tabs and the Claude
+sessions of a person's own tabs, `karakuri slot` (`slot.sh`), the shared semaphore agents take before a heavy job, `karakuri session-label`
+(`session-label.sh`), the Claude Code hook that labels a herdr terminal with the Claude session it runs, and `karakuri trust-clone`
 (`trust-clone.sh`), which starts an agent past its trust dialog and pins a new Claude session to its herdr-core
 terminal; and a Nix flake (`nix/`) with its
 packages (`karakuri`, the aliases `herdr-fanout` and `agent-slot`, each a package of its own, and `herdr-core`, the
@@ -12,7 +14,8 @@ declared core: upstream's release binary pinned by its release's manifest, `nix/
 that puts the command and the aliases chosen on an account's PATH, with `core.enable` the declared core and the
 user unit that starts it at boot, and with `resume.enable` the user unit that runs `karakuri resume` after it
 (`nix/home-manager.nix`), and a NixOS module with the machine-wide bounds that keep
-agents behind the machine's own services (`nix/nixos.nix`: the user managers' `app.slice` and the nix-daemon). The
+agents behind the machine's own services (`nix/nixos.nix`: the user managers' `app.slice` and the nix-daemon), and the
+Claude Code managed-settings drop-in that runs `karakuri session-label`. The
 agents' text is in `share/`: the role templates (`share/templates/<role>.md`: `hitl`, `researcher` and
 `implementer`, which `karakuri fanout` starts, and the two critics), which the home-manager module writes into
 herdr-core's templates folder, and the `## karakuri` section of the agents' instructions (`share/agents.md`), which it
@@ -32,8 +35,16 @@ a GitHub issue, read it before changing behaviour.
     `programs.karakuri.core.{enable,package}`, the read-only `programs.karakuri.agentsDoc` and
     `programs.karakuri.finalPackage`, and
     `karakuri.resources.appSlice` and
-    `karakuri.resources.nixDaemon.{maxJobs,cores,cpuSchedPolicy,ioSchedClass,ioSchedPriority,unit}`, each of which
-    writes nothing while unset;
+    `karakuri.resources.nixDaemon.{maxJobs,cores,cpuSchedPolicy,ioSchedClass,ioSchedPriority,unit}`, and
+    `karakuri.claudeCode.sessionLabels.{enable,package}`, each of which writes nothing while unset or false; the last
+    writes `/etc/claude-code/managed-settings.d/karakuri.json`, which runs `karakuri session-label` on
+    `SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd`;
+  - the labels `karakuri session-label` writes on its terminal (`karakuri.claude.session`, `.cwd`, `.bypass`,
+    `.turn`, `.proc`) and those it removes (`karakuri.claude.offered`, `karakuri.claude.stuck`); and what the own-tab
+    pass of `karakuri resume` and `karakuri fanout` does with them: the labels it writes (`karakuri.claude.offered`,
+    `.resumed`, `.stuck`, `.turn=resuming`, `herdr.seen`), the line it puts on a zsh prompt (`print -z`) or types
+    into the shell (` cd <folder> && claude [--dangerously-skip-permissions] --resume <session> [<message>]`), and
+    its report lines;
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
     `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
     `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
@@ -54,9 +65,10 @@ a GitHub issue, read it before changing behaviour.
     older than any core a consuming machine runs, since saved state only moves forward;
   - the role templates' names (`hitl`, `researcher`, `implementer`, `critic-codex`, `critic-claude`), their `command`
     lines and bodies, and the section's text, which a machine's own checks may hold;
-  - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout` and
-    `karakuri trust-clone` run the declared core, a runtime input of their scripts.
-- It drives herdr-core (its CLI and its `herdr-app` document) and `gh`, which are not repos of ours, and packages
+  - `grove` on the PATH of whoever runs `karakuri fanout`. karakuri brings herdr-core: `karakuri fanout`,
+    `karakuri trust-clone` and `karakuri session-label` run the declared core, a runtime input of their scripts.
+- It drives herdr-core (its CLI and its `herdr-app` document) and `gh`, and is driven by Claude Code (its hook input,
+  `CLAUDE_PID`, `CLAUDE_CODE_ENTRYPOINT` and its managed-settings drop-ins), none of them repos of ours, and packages
   herdr-core's release binary from `releases.herdr.dev`. `karakuri trust-clone` writes into Claude Code's global file
   through Claude's own lock (`<file>.lock`, a directory, stale after 10 s): an undocumented protocol, which
   `test/trust-clone.sh` checks against the Claude Code of the `nixpkgs-unstable` input.
@@ -88,6 +100,15 @@ a GitHub issue, read it before changing behaviour.
   - `test/resume.bats` runs `test/resume.sh`, which runs `libexec/resume.sh` and `libexec/fanout.sh` the same way
     across a restart of that scratch core and a killed agent, with fake `gh`, `claude`, `codex` and
     `karakuri trust-clone`. `KARAKURI_RESUME_WATCH` shortens the 60 s a resumed agent has to report.
+  - `test/session-label.bats` runs `test/session-label.sh`: a stand-in `claude` runs the hook inside the terminals
+    of a real herdr-core started in scratch folders, as `test/fanout.sh` starts it, for each event and each way
+    Claude ends. Under kcov, the hook's trace goes through a file, since the core's terminals do not inherit kcov's
+    pipe.
+  - `test/own-tabs.bats` runs `test/own-tabs.sh`, which runs `libexec/resume.sh` and `libexec/fanout.sh` the same
+    way, with a fake `gh`, on own tabs in zsh where the stand-in `claude` (`test/standin-claude.sh`, which
+    `test/session-label.sh` uses too) runs the real hook: Claudes lost by SIGKILL or a restart of the core, one
+    suspended with Ctrl+Z, GitHub down (for `karakuri resume` and for a `karakuri fanout` run), and a label the
+    core refuses to write (through a stand-in `herdr-core` first on the scripts' PATH). The own tabs' shell is zsh, on the PATH of the suite.
   - `test/slot.bats` runs `test/slot.sh` with `AGENT_SLOT_DIR` in a scratch folder, once as `karakuri slot` and once
     as `agent-slot`.
   - `test/trust-clone.bats` runs `test/trust-clone.sh` through `karakuri trust-clone`, with a scratch root, clone,
