@@ -82,7 +82,9 @@ a GitHub issue, read it before changing behaviour.
   Code file: try it with `CLAUDE_CONFIG_DIR` and `KARAKURI_GIT_ROOT` in scratch folders, as its test does.
 - `nix build .#karakuri` builds the command; `nix build .#herdr-fanout .#agent-slot` the aliases; `nix build
   .#herdr-core` the declared core.
-- Bump the declared core: README.md, "The declared herdr-core".
+- Bump the declared core: `nix develop -c nix/herdr-core/update.sh`, which moves the pin only forward; README.md,
+  "The declared herdr-core". `.github/workflows/update-herdr-core.yml` runs it every night and pushes the bump,
+  `herdr-core <version>`, straight to `main` once `nix flake check` passes with it.
 
 ## Test
 
@@ -114,6 +116,8 @@ a GitHub issue, read it before changing behaviour.
     fanout's test does. Its last cases run the real Claude Code on the PATH (unfree: the `nixpkgs-unstable` input's in
     `nix develop` and `nix flake check`, devenv's nixpkgs' in `devenv test`): it starts in the Nix build sandbox without network or login, and herdr-core
     reports whether it stopped at the trust dialog; the test's header says more.
+  - `test/herdr-core-update.bats`: `nix/herdr-core/update.sh` against fake releases (`file://` URLs) and a copy of
+    the pin.
   - New behaviour gets a case there; a fake grows with any new `gh` or herdr-core call.
 - `nix flake check`: the suite against the built packages (`KARAKURI_BIN`), shellcheck, and both modules evaluated on
   sample machines (`nix/checks.nix`): each option writes its setting, with none set the machine is as without the

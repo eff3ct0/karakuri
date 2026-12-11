@@ -78,6 +78,7 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             bats
+            curl
             git
             jq
             shellcheck

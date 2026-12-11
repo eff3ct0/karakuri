@@ -273,6 +273,7 @@ in
           bash
           bats
           coreutils
+          curl
           findutils
           git
           jq
@@ -288,8 +289,8 @@ in
         cp -r ${src} src
         chmod -R u+w src
         cd src
-        shellcheck karakuri.sh libexec/*.sh test/*.sh test/*.bats test/helpers.bash
-        patchShebangs karakuri.sh libexec test
+        shellcheck karakuri.sh libexec/*.sh nix/herdr-core/update.sh test/*.sh test/*.bats test/helpers.bash
+        patchShebangs karakuri.sh libexec nix/herdr-core/update.sh test
         bats test
         touch $out
       '';
