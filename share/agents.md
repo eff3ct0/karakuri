@@ -24,7 +24,8 @@ each ticket claimed before its role starts on it.
 
 - **Spread at once** when @user@ points you at an effort without naming a ticket ("work through map #27",
   "implement the issues of #N"), and right after you prepare one yourself: a charted wayfinder map, or issues
-  `to-tickets` published under a parent issue. Your part is then the report; the tabs work the tickets.
+  `to-tickets` published under a parent issue. Your part is then the report, which names the effort's orchestrator
+  tab: from then on @user@ talks to that tab, and the tabs work the tickets.
 - **Offer first** when @user@ names one ticket: work it yourself, then name the frontier left and offer to spread
   it. Offer too when you notice prepared work you were not pointed at, and when `to-tickets` published issues with
   no parent issue: offer to file the parent, which makes them an effort.
@@ -36,25 +37,46 @@ each ticket claimed before its role starts on it.
   `fixco-irpf`). Later runs find the effort's space themselves.
 - **Standing words.** What @user@ asks to hold for every ticket of the effort (a standing answer, a preference)
   goes verbatim in `--prompt`. Every tab gets it after its task, refills included.
-- **The report.** Relay `karakuri fanout`'s report to @user@: the space, each tab opened, and each ticket left with
-  its reason.
+- **The report.** Relay `karakuri fanout`'s report to @user@: the space, the orchestrator's tab, each tab opened,
+  and each ticket left with its reason.
 
 ### After spreading
 
-- **Results come through the tracker**: resolution comments, closed tickets, pushed branches, pull requests. The
-  tabs need nothing from you, and each refills the effort when its ticket is done.
+- **The effort is its orchestrator's.** The tracker stays the record: resolution comments, closed tickets, pushed
+  branches, pull requests. The effort's orchestrator keeps it moving: its tabs tell it when they finish, and it
+  refills the effort; a tab refills the effort itself only when no orchestrator is live. The tabs need nothing from
+  you.
 - **How an effort is going**: its tracker, and `hc ls --label karakuri.effort=<effort URL>`.
 - **A tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.
   It brings back role tabs and the Claude sessions of @user@'s own tabs that were at work, leaves on an idle one's
   prompt the command that resumes it, comments on each ticket it cannot bring back, and lists the rest in its report.
+  Role tabs include the orchestrators, while their effort is open, and the resources agent.
 - **Stopping an effort** is closing its space in the app, which @user@ does.
+
+### Orchestrators and the resources agent
+
+- **The orchestrator** of an effort is the agent in the tab `orchestrator` of its space: the one agent @user@ talks
+  to for that effort. It answers its tabs or passes their questions to @user@, refills the effort, and reports to
+  @user@. `karakuri fanout` starts it first when the effort has no live one.
+- **The resources agent** is the one agent in the tab `resources` of the space `karakuri`: it watches this machine.
+  Orchestrators ask it before a new spread, and it asks orchestrators, never their tabs, to hold heavy work.
+  `karakuri fanout` starts it when none is live.
+- **`karakuri msg <orchestrator|resources|<terminal>> "<text>"`** sends to the orchestrator of your effort, to the
+  resources agent, or to a terminal, prefixed with `[from <space>/<tab> <role>]`. A message reaches you as
+  `<hc from="t7 …">[from …] …</hc>`: answer it with `karakuri msg t7 "<answer>"`. With no live addressee it sends
+  nothing and exits 3.
+- **In an effort's tab**, more work you are asked for, anything outside your ticket, a decision, a blocker and the
+  end of your ticket go to your orchestrator through `karakuri msg orchestrator`, instead of being acted on. Your
+  role's instructions say how.
+- **Heavy jobs** still take a slot with `karakuri slot run`, with no message to anyone.
 
 ### Without herdr
 
 - Over plain SSH (no `$HC_TERMINAL_ID`) these rules hold as they are: `karakuri fanout` works through this machine's
   core and the effort's own space, never through your terminal.
-- When `hc` gets no answer from the core, tell @user@ and work without herdr: wayfinder's research subagents, your
-  harness's own subagents. Starting the core is @user@'s call.
+- When `hc` gets no answer from the core, tell @user@ and work without herdr: you play the orchestrator yourself,
+  through wayfinder's research subagents and your harness's own subagents, with no resources agent. `karakuri slot`
+  still bounds heavy jobs, since it needs no core. Starting the core is @user@'s call.
 
 ### Helpers
 

@@ -358,6 +358,7 @@ in
         grep -qF '${herdr-core}/bin' ${packages.karakuri.fanout}/bin/fanout.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.trust-clone}/bin/trust-clone.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.sessionLabel}/bin/session-label.sh
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.msg}/bin/msg.sh
 
         # Roles: every template in share/templates/, rendered for Alice; the critic bodies are equal and each body
         # opens with Role: (hc trims the blank line after the frontmatter).
@@ -380,12 +381,23 @@ in
           grep -qx 'command: karakuri trust-clone claude --dangerously-skip-permissions --model opus' $templates/$role.md
           grep -qx "Role: \`$role\`.*" $templates/$role.md
         done
-        grep -q 'refill the effort: run `karakuri fanout` with no arguments' $templates/implementer.md
+        # The roles outside the caps: the orchestrator on Opus, the resources agent on Sonnet.
+        grep -qx 'command: karakuri trust-clone claude --dangerously-skip-permissions --model opus' $templates/orchestrator.md
+        grep -qx 'command: karakuri trust-clone claude --dangerously-skip-permissions --model sonnet' $templates/resources.md
+        grep -qx 'Role: `orchestrator`.*' $templates/orchestrator.md
+        grep -qx 'Role: `resources`.*' $templates/resources.md
+        # The working roles tell their orchestrator, and refill the effort themselves only with none live.
+        for role in hitl researcher implementer; do
+          grep -qF 'karakuri msg orchestrator "<ticket URL>: done, <one line>"' $templates/$role.md
+          grep -q 'refill the effort yourself: run `karakuri fanout` with no arguments' $templates/$role.md
+        done
         [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
         # The section: rendered, and written nowhere by the module.
         [ "$(head -1 $agentsDocPath)" = '## karakuri' ]
         grep -q 'when Alice asks for one' $agentsDocPath
         grep -qx '### Spreading prepared work' $agentsDocPath
+        grep -qx '### Orchestrators and the resources agent' $agentsDocPath
+        grep -qF '`karakuri msg <orchestrator|resources|<terminal>> "<text>"`' $agentsDocPath
         grep -qF 'hc ls --label karakuri.effort=<effort URL>' $agentsDocPath
         grep -qF 'where its agent was** (a reboot, or a killed agent): run `karakuri resume`.' $agentsDocPath
         grep -qxFe '- **A tab with a bare shell where its agent was** (a reboot, or a killed agent): run `karakuri resume`.' $agentsDocPath

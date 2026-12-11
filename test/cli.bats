@@ -11,7 +11,7 @@ setup() {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  fanout    "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
+	[[ $output == *"  fanout    "* && $output == *"  msg       "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 
@@ -86,4 +86,17 @@ setup() {
 		[ "$status" -eq 0 ]
 		[ "$output" = "unset unset" ]
 	done
+}
+
+@test "karakuri msg: its help, and its usage on misuse" {
+	run "${karakuri[@]}" msg --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri msg <orchestrator|resources|<terminal>> <text>..." ]
+	run "${karakuri[@]}" msg orchestrator
+	[ "$status" -eq 2 ]
+	[ "${lines[0]}" = "Usage: karakuri msg <orchestrator|resources|<terminal>> <text>..." ]
+	run env -u HC_TERMINAL_ID "${karakuri[@]}" msg resources "hello"
+	[ "$status" -eq 1 ]
+	# shellcheck disable=SC2016 # the message names the variable
+	[ "$output" = 'karakuri msg: not in a herdr terminal (no $HC_TERMINAL_ID): nothing sent' ]
 }

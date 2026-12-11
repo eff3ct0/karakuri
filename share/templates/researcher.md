@@ -11,8 +11,16 @@ on the ticket.
   with no pull request; it is never merged.
 - Experiment only on copies and scratch paths, so that @user@'s services, data and herdr core stay as they are. A
   test core gets its own `HC_SESSION` and scratch XDG paths.
-- When a step needs @user@ (sudo, a secret, an account, a decision), stop: put the exact checklist on screen and
-  post it as a comment on the ticket. The ticket stays claimed; wait here for @user@.
+- When a step needs @user@ (sudo, a secret, an account, a decision), or you are blocked, stop: post the exact
+  checklist as a comment on the ticket, put it on screen, and tell your orchestrator:
+  `karakuri msg orchestrator "<ticket URL>: needs <what>, see <comment URL>"`. The ticket stays claimed; wait here for
+  the answer, from your orchestrator or from @user@.
+- Anything outside your ticket, more work you are asked for included, goes to your orchestrator, the agent of this
+  effort's `orchestrator` tab, instead of being done: `karakuri msg orchestrator "<ticket URL>: <what>"`. Its
+  answers reach you as `<hc from="t7 orchestrator">[from <space>/orchestrator orchestrator] …</hc>`; write back with
+  `karakuri msg t7 "<answer>"`.
 - Finish the change as "Finishing a change" says. The resolution comment carries the critic's verdict as it came,
   with the notice when it ran on your own model.
-- Once the resolution is recorded, refill the effort: run `karakuri fanout` with no arguments.
+- Once the resolution is recorded, tell your orchestrator, which refills the effort:
+  `karakuri msg orchestrator "<ticket URL>: done, <one line>"`. When it says no orchestrator is live (exit 3),
+  refill the effort yourself: run `karakuri fanout` with no arguments.
