@@ -25,6 +25,17 @@ _Avoid_: lock (the file behind a slot)
 **Capacity**:
 How many slots the machine has: the number in the slot folder's `capacity` file, 4 when it is missing.
 
+**Role** and **template**:
+A role is a kind of agent karakuri starts with its own instructions; its template is the herdr-core file
+(`~/.config/herdr-core/templates/<role>.md`) with the command that starts it and, as its body, the instructions,
+which open the agent's first message with `Role:`.
+
+**Critic**:
+The agent that checks a finished change for its author: a role (`critic-codex`, `critic-claude`) on the other model
+vendor's harness, started by the author as its `hc` child. It writes a **verdict**: pass, fail, not applicable or
+unrun for each check, with evidence, in prose and as one JSON object, which the author keeps as a git note under
+`refs/notes/critic`.
+
 **Alias**:
 An old command name kept for a while, which runs a karakuri subcommand and prints the old name: `herdr-fanout`,
 `agent-slot`.
