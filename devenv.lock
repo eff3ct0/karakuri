@@ -3,11 +3,11 @@
     "assay": {
       "flake": false,
       "locked": {
-        "lastModified": 1796410366,
-        "narHash": "sha256-AZatAo9w+oACJRN7QpTAs5mnrSeuDKKiff6+Rp25Yms=",
+        "lastModified": 1796914590,
+        "narHash": "sha256-M38UDwKfjiviJvGWWYuE8tehjZVWfVefSohTDgRwuCw=",
         "owner": "eff3ct0",
         "repo": "assay",
-        "rev": "b1098d100de3f488dfea6d313abbfad3009a931e",
+        "rev": "32f20fec639229e681f9b4622642f085412252bc",
         "type": "github"
       },
       "original": {
