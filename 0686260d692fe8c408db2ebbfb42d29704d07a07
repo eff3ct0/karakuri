@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "e14e3266e92258c3c1e45a0d8c6ce3c41115498c",
+  "head": "0686260d692fe8c408db2ebbfb42d29704d07a07",
+  "recheck": false,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "pass", "evidence": "PR #12 is open at head 0686260. fanout's task now names the skill in words, and the slash command appears only quoted mid-sentence (dry-run output at head). The SKILL.md glob resolves to exactly one file for implement and one for wayfinder, both disable-model-invocation and neither using $ARGUMENTS. The hitl template no longer mentions a slash command. `devenv shell -- assay check`: 17 checks passed (1 skipped), bats 491 s with 7 of 7 new lines covered, nix-flake-check ok. No real agent was run end to end, since that would claim real tickets." },
+    { "name": "Resume", "result": "pass", "evidence": "3-file diff (+21/-6). The commit message, the PR body and the comment in fanout.sh explain the cause and the fix. No steps remain." },
+    { "name": "Verbatim", "result": "fail", "evidence": "The brief to t5p/t5q calls 'Desbloquear y arreglar' their choice verbatim, but drops '(Recommended)' from the chosen label. It rewrites the chosen description ('Digo a las dos pestañas que implementen sin el skill, siguiendo los pasos del rol (worktree, PR, crítico)…') in English, with added steps, instead of quoting it. The t5p TypeScript brief and the t5m FYI rely on no text of p3rkins." },
+    { "name": "Differential", "result": "pass", "evidence": "Throwaway repo, base e14e326 run twice, then FETCH_HEAD 0686260, under nix develop. Runs: fanout.sh --dry-run on acme/widgets#1 and #10, with user unset and Alice, against a scratch core with fake gh/grove; and bats cli/fanout/resume. The two base runs are identical. Base against head: stderr and exit codes identical; stdout differs only in the task text of #2, #6, #7 and #11, which is the requested change. bats: 13/13 ok at both commits." }
+  ]
+}
