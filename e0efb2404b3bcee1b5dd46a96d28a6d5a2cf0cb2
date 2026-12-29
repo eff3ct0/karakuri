@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "e14e3266e92258c3c1e45a0d8c6ce3c41115498c",
+  "head": "e0efb2404b3bcee1b5dd46a96d28a6d5a2cf0cb2",
+  "recheck": false,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "fail", "evidence": "By reading: karakuri resume does not re-send the role's first message; fanout.sh:388-390 sends only 'Measure the machine again ... then carry on.' The template says to start the /loop after a resume 'unless a loop with it is already running', and nothing tells the resumed agent that its in-process loop died with the killed process, so it may skip restarting it and the check would not survive a reboot (request 2). Otherwise: diff only touches resources.md and checks.nix; nix build .#checks.x86_64-linux.modules exit 0; mutating 'self-paced' makes it fail (exit 1); devenv shell -- assay check: 16/17 ok, bats failed once on the unrelated resume.bats timing case 'says it waited, then why it gave up'; rerun of assay check bats at head ok (EXIT 0), resume.bats EXIT 0 at base and head." },
+    { "name": "Resume", "result": "pass", "evidence": "One 12-line commit (git diff --stat e14e326 e0efb24: nix/checks.nix +3, share/templates/resources.md +9); the request explains it; no task document needed or left." },
+    { "name": "Verbatim", "result": "pass", "evidence": "No briefs to other agents. The template's /loop prompt with its line breaks joined equals the request's prompt: script printed VERBATIM-EQUAL." },
+    { "name": "Differential", "result": "pass", "evidence": "Throwaway repo, GIT_CONFIG_GLOBAL=/dev/null, ASSAY_HITS_LOG unset. nix build .#checks.x86_64-linux.modules: base x2 exit 0 (/nix/store/3czyjsv4...-karakuri-modules; stderr build lines vs empty between the two base runs), head exit 0 (/nix/store/zxrz9ff7...-karakuri-modules, stderr empty); the path differs only because the template content changed as asked. bats test/resume.bats EXIT 0 at base and head. bats does not read share/templates." }
+  ]
+}
