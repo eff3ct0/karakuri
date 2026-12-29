@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "e14e326",
+  "head": "6cd1914ab12b925c00ecf68ab883438efc09c76b",
+  "recheck": true,
+  "author": { "vendor": "anthropic", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "not applicable", "evidence": "Recheck: only Verbatim failed last round; not in scope." },
+    { "name": "Resume", "result": "not applicable", "evidence": "Recheck: only Verbatim failed last round; not in scope." },
+    { "name": "Verbatim", "result": "fail", "evidence": "Partly fixed. t5p: correction delivered verbatim (t5p session jsonl contains the full fix text, 'Desbloquear y arreglar (Recommended)' plus description; enqueue 13:22:38Z, removed 13:22:51Z; t5p acknowledged). t5q: still the paraphrased brief; t5q gone (hc get t5q -> not_found); kept open in empty commit 6cd1914, whose reason 'nothing left to send it to' is inaccurate: live implementer t74 (karakuri.ticket nixos-config#66, fixing PR #114, started 13:18:54Z) carries a paraphrase of the same decision (from the orchestrator's prompt) and got no correction. Fix broke nothing: 6cd1914 tree == 0686260 tree (af66c18c)." },
+    { "name": "Differential", "result": "pass", "evidence": "Diff of the fix is empty: git diff --quiet 0686260 6cd1914 -> no tree diff; both trees af66c18cff7fdead8160728fb6660409194b972d, so all commands behave identically. Not rerun beyond tree identity." }
+  ]
+}
