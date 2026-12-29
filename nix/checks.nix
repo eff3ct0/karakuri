@@ -360,6 +360,7 @@ in
         grep -qF '${herdr-core}/bin' ${packages.karakuri.sessionLabel}/bin/session-label.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.msg}/bin/msg.sh
         grep -qF '${herdr-core}/bin' ${packages.karakuri.done}/bin/done.sh
+        grep -qF '${herdr-core}/bin' ${packages.karakuri.handoff}/bin/handoff.sh
 
         # Roles: every template in share/templates/, rendered for Alice; the critic bodies are equal and each body
         # opens with Role: (hc trims the blank line after the frontmatter).
@@ -396,6 +397,7 @@ in
         grep -qF 'then run `karakuri done` as your last act' $templates/orchestrator.md
         absent 'karakuri done' $templates/resources.md
         grep -qF '`karakuri done ["<one line>"]`' $agentsDocPath
+        grep -qF '`karakuri handoff <summary file> [--name <tab name>]`' $agentsDocPath
         grep -qF '`hc kill <name>`, then `hc rm <name>`' $agentsDocPath
         [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
         # The section: rendered, and written nowhere by the module.

@@ -95,9 +95,22 @@ let
     ];
     text = builtins.readFile ../libexec/done.sh;
   };
+  # handoff checks a role tab's working tree with git, starts the new agent and ends its own terminal through the
+  # declared core, as done does; it runs msg.sh and fanout.sh (for a role's task) from the folder karakuri gives it.
+  handoff = writeShellApplication {
+    name = "handoff.sh";
+    runtimeInputs = [
+      coreutils
+      git
+      jq
+      herdr-core
+    ];
+    text = builtins.readFile ../libexec/handoff.sh;
+  };
   libexec = linkFarm "karakuri-libexec" {
     "done.sh" = lib.getExe done;
     "fanout.sh" = lib.getExe fanout;
+    "handoff.sh" = lib.getExe handoff;
     "msg.sh" = lib.getExe msg;
     "resume.sh" = lib.getExe resume;
     "slot.sh" = lib.getExe slot;
@@ -117,6 +130,7 @@ runCommand "karakuri"
       inherit
         done
         fanout
+        handoff
         msg
         resume
         sessionLabel
@@ -126,7 +140,7 @@ runCommand "karakuri"
         ;
     };
     meta = {
-      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, messages between agents, agents ending their own tabs, a shared slot semaphore, and starting agents past their trust dialog";
+      description = "The agent layer on top of herdr: spreading tickets into herdr tabs by role and resuming them, messages between agents, agents ending their own tabs or handing their work to a fresh session, a shared slot semaphore, and starting agents past their trust dialog";
       license = lib.licenses.mit;
       mainProgram = "karakuri";
     };

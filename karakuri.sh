@@ -17,6 +17,7 @@ Usage: karakuri <command> [arguments]
 Commands:
   done           an agent's last step: tells its orchestrator, then ends its terminal and tab
   fanout         spreads an effort's prepared work: one herdr tab per ticket, each running its role
+  handoff        hands an agent's work to a fresh Claude session in a new tab, from a summary it wrote
   msg            a message to this effort's orchestrator, the resources agent or another agent's terminal
   resume         brings back the agents of role tabs left as bare shells by a reboot or a killed agent,
                  and the Claude sessions of your own tabs: resumed if lost at work, offered if idle
@@ -30,12 +31,12 @@ EOF
 }
 
 case ${1:-} in
-done | fanout | msg | resume | session-label | slot | trust-clone)
+done | fanout | handoff | msg | resume | session-label | slot | trust-clone)
 	command=$1
 	shift
 	export KARAKURI_PROG=${KARAKURI_PROG:-karakuri $command}
-	# done runs msg and fanout from the same folder, and unsets it itself.
-	[[ $command != "done" ]] || export KARAKURI_LIBEXEC=$libexec
+	# done and handoff run msg and fanout from the same folder, and each unsets it itself.
+	[[ $command != "done" && $command != handoff ]] || export KARAKURI_LIBEXEC=$libexec
 	exec "$libexec/$command.sh" "$@"
 	;;
 -h | --help)

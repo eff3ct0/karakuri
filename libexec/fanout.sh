@@ -85,6 +85,9 @@ Options:
                     every effort's role tabs (what `karakuri resume` runs): no effort, nothing spread
   --own-offers      only offer the lost idle Claude sessions of own tabs, which needs no network
                     (what `karakuri resume` runs before it waits for GitHub)
+  --task <terminal> only print the task this gives the role of a terminal it started, from its
+                    karakuri.role, .ticket, .effort and .prompt labels (what `karakuri handoff` puts
+                    before a handed-off role's summary): reads the effort, changes nothing
   -h, --help        this help
 
 Every run first brings back the Claude sessions of your own tabs (the tabs without a karakuri.ticket
@@ -150,9 +153,10 @@ dry_run=false
 resume_only=false
 own_offers_only=false
 effort_ref=""
+task_for=""
 while (($#)); do
 	case $1 in
-	--space | --cwd | --prompt | --limit | --max-agents | --max-working)
+	--space | --cwd | --prompt | --limit | --max-agents | --max-working | --task)
 		(($# >= 2)) || die "$1 needs a value"
 		case $1 in
 		--space) space_name=$2 ;;
@@ -164,6 +168,7 @@ while (($#)); do
 		--limit) limit=$2 ;;
 		--max-agents) max_agents=$2 ;;
 		--max-working) max_working=$2 ;;
+		--task) task_for=$2 ;;
 		esac
 		shift 2
 		;;
@@ -192,7 +197,9 @@ while (($#)); do
 		;;
 	esac
 done
-if $resume_only; then
+if [[ -n $task_for ]]; then
+	! $resume_only && [[ -z $effort_ref ]] || die "--task takes no effort and no other mode"
+elif $resume_only; then
 	! $own_offers_only || [[ -z $effort_ref ]] || die "--own-offers takes no effort: it offers in every own tab"
 	[[ -z $effort_ref ]] || die "--resume takes no effort: it resumes every effort's tabs"
 elif [[ -z $effort_ref && -z ${HC_TERMINAL_ID:-} ]]; then
@@ -246,40 +253,6 @@ labels_of() {
 	hc get "$1" --json 2>/dev/null | jq -c '.labels // {}' || echo '{}'
 }
 
-# The terminal this runs in, when it runs in one: a refill takes its effort, and a run for that effort its words.
-here='{}'
-if [[ -n ${HC_TERMINAL_ID:-} ]]; then
-	here=$(labels_of "$HC_TERMINAL_ID")
-fi
-refill=false
-if [[ -z $effort_ref ]] && ! $resume_only; then
-	effort_ref=$(jq -r '.["karakuri.effort"] // empty' <<<"$here")
-	[[ -n $effort_ref ]] ||
-		die "this terminal ($HC_TERMINAL_ID) is not one $prog started: name the effort (see --help)"
-	refill=true
-fi
-
-if $resume_only; then
-	:
-elif [[ $effort_ref =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)/?$ ]] ||
-	[[ $effort_ref =~ ^([^/#[:space:]]+/[^/#[:space:]]+)#([0-9]+)$ ]]; then
-	repo=${BASH_REMATCH[1]}
-	map_number=${BASH_REMATCH[2]}
-else
-	die "not a GitHub issue: $effort_ref"
-fi
-
-# One run at a time on this machine: every session claims as the same GitHub user, so only the lock keeps two runs
-# (two tabs refilling at once) off the same ticket, and the cap counts what the run before started.
-if ! $dry_run; then
-	lock=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/karakuri-fanout.lock
-	exec {lock_fd}>>"$lock"
-	if ! flock -n "$lock_fd"; then
-		echo "$prog: another run holds $lock; waiting for it" >&2
-		flock "$lock_fd"
-	fi
-fi
-
 # Each ticket's task: its skill, then the rule for heavy jobs, then the words given with --prompt.
 # Many agents share this machine: their heavy jobs queue for a slot (`karakuri slot`).
 # shellcheck disable=SC2016 # the backticks are text for the agent
@@ -300,6 +273,83 @@ task_of() {
 	fi
 	printf '%s' "$text"
 }
+# The orchestrator's task: the effort, then the standing words, their placeholders filled for the effort.
+orchestrator_task() {
+	local text=$effort_url words
+	words=${prompt//\{map\}/$effort_url}
+	words=${words//\{url\}/$effort_url}
+	words=${words//\{number\}/$map_number}
+	[[ -z $words ]] || text+=$'\n\n'"$words"
+	printf '%s' "$text"
+}
+resources_task="Measure this machine now, then answer the orchestrators as they write to you."
+
+# --task: the task of a terminal this started, as its labels say, and nothing else. The resources agent's needs no
+# effort; the others' need the effort read, for whether it is a wayfinder map.
+task_role=""
+task_ticket=""
+if [[ -n $task_for ]]; then
+	task_rec=$(hc get "$task_for" --json 2>/dev/null) || die "herdr-core does not know the terminal $task_for"
+	task_label() { jq -r --arg k "$1" '.labels[$k] // empty' <<<"$task_rec"; }
+	task_role=$(task_label karakuri.role)
+	task_ticket=$(task_label karakuri.ticket)
+	prompt=$(task_label karakuri.prompt)
+	effort_ref=$(task_label karakuri.effort)
+	[[ -n $task_role ]] || die "$task_for has no karakuri.role label: no role, no task"
+	if [[ $task_role == resources ]]; then
+		printf '%s' "$resources_task"
+		exit 0
+	fi
+	[[ -n $effort_ref ]] || die "$task_for has no karakuri.effort label: no effort to read"
+	[[ $task_role == orchestrator || $task_ticket =~ /issues/[0-9]+$ ]] ||
+		die "$task_for has no karakuri.ticket label naming an issue"
+fi
+
+# The terminal this runs in, when it runs in one: a refill takes its effort, and a run for that effort its words.
+here='{}'
+if [[ -n ${HC_TERMINAL_ID:-} ]]; then
+	here=$(labels_of "$HC_TERMINAL_ID")
+fi
+refill=false
+if [[ -z $effort_ref ]] && ! $resume_only && [[ -z $task_for ]]; then
+	effort_ref=$(jq -r '.["karakuri.effort"] // empty' <<<"$here")
+	[[ -n $effort_ref ]] ||
+		die "this terminal ($HC_TERMINAL_ID) is not one $prog started: name the effort (see --help)"
+	refill=true
+fi
+
+if $resume_only; then
+	:
+elif [[ $effort_ref =~ ^https://github\.com/([^/]+/[^/]+)/issues/([0-9]+)/?$ ]] ||
+	[[ $effort_ref =~ ^([^/#[:space:]]+/[^/#[:space:]]+)#([0-9]+)$ ]]; then
+	repo=${BASH_REMATCH[1]}
+	map_number=${BASH_REMATCH[2]}
+else
+	die "not a GitHub issue: $effort_ref"
+fi
+
+if [[ -n $task_for ]]; then
+	map_json=$(gh api "repos/$repo/issues/$map_number") || die "cannot read $repo#$map_number"
+	effort_url=$(jq -r .html_url <<<"$map_json")
+	wayfinder=$(jq -r '[.labels[].name] | index("wayfinder:map") != null' <<<"$map_json")
+	if [[ $task_role == orchestrator ]]; then
+		orchestrator_task
+	else
+		task_of "${task_ticket##*/}" "$task_ticket"
+	fi
+	exit 0
+fi
+
+# One run at a time on this machine: every session claims as the same GitHub user, so only the lock keeps two runs
+# (two tabs refilling at once) off the same ticket, and the cap counts what the run before started.
+if ! $dry_run; then
+	lock=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/karakuri-fanout.lock
+	exec {lock_fd}>>"$lock"
+	if ! flock -n "$lock_fd"; then
+		echo "$prog: another run holds $lock; waiting for it" >&2
+		flock "$lock_fd"
+	fi
+fi
 
 # The role table: a wayfinder ticket's type, or a plan issue's triage label.
 role_of() {
@@ -1103,7 +1153,7 @@ start_outside() {
 
 # The effort's orchestrator first, then the machine's resources agent, each when none is live and none was resumed
 # above without coming up yet: that one may still come up, and the next run types its resume again. The orchestrator's
-# task is the effort, then the standing words, their placeholders filled for the effort.
+# task is orchestrator_task's.
 found=$(live_agent karakuri.role=orchestrator "karakuri.effort=$effort_url") || die "cannot list the terminals of herdr-core"
 if [[ -n $found ]]; then
 	echo "orchestrator: $(where_of "$found"), live"
@@ -1114,11 +1164,7 @@ elif [[ -n ${held[orchestrator]:-} ]]; then
 		echo "orchestrator: $(where_of "${held[orchestrator]}"), resumed, not up yet"
 	fi
 else
-	standing=${prompt//\{map\}/$effort_url}
-	standing=${standing//\{url\}/$effort_url}
-	standing=${standing//\{number\}/$map_number}
-	task=$effort_url
-	[[ -z $standing ]] || task+=$'\n\n'"$standing"
+	task=$(orchestrator_task)
 	run_labels=(--label "karakuri.effort=$effort_url")
 	[[ -z $prompt ]] || run_labels+=(--label "karakuri.prompt=$prompt")
 	start_outside orchestrator "$space" "${space_name:-(unnamed)}" "$new_space" "$task" "${run_labels[@]}"
@@ -1140,7 +1186,7 @@ else
 		kspace=$(new_id sp)
 		knew=true
 	}
-	start_outside resources "$kspace" karakuri "$knew" "Measure this machine now, then answer the orchestrators as they write to you."
+	start_outside resources "$kspace" karakuri "$knew" "$resources_task"
 fi
 
 # Room under --max-agents: every live Claude Code session in any herdr space counts against it, idle (done) ones too,
