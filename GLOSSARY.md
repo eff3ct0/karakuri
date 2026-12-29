@@ -85,6 +85,11 @@ agent exits. Only a live agent gets a `karakuri msg`.
 An agent's last step, `karakuri done`: once its work counts as done, and nothing in its working tree is uncommitted or
 unpushed, it tells its orchestrator and ends its own terminal, which closes its tab and ends its session.
 
+**Handoff**:
+An agent's move to a fresh session before its context window runs out, `karakuri handoff`: it writes a summary of its
+work, and a new Claude session in a new tab, right after its own, carries on from it. A role tab's handoff hands over
+its role and ticket and ends the old terminal, as done does; an own tab stays open.
+
 **Slot**:
 One of the machine's places for a heavy job (a build, a test suite, a container), held as an `flock` for as long as
 the job runs.

@@ -50,6 +50,17 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   `karakuri msg` (with none live, it refills the effort itself with `karakuri fanout`), takes the agent's tab out of
   the `herdr-app` document and ends its terminal, so finished agents leave the list. The resources agent never runs it.
   The role templates end with it; the sweep of closed tickets' quiet tabs stays for agents that die or forget.
+- **`karakuri handoff <summary file> [--name <tab name>]`**: an agent near the end of its context window hands its
+  work to a fresh Claude session in a new herdr tab, placed right after its own in its space and started in its
+  folder, whose first message is the summary file's content (read by the command, never through a shell). From an own
+  tab, the caller stays open and the new tab runs `karakuri trust-clone claude`, with
+  `--dangerously-skip-permissions` when the caller's session runs with it (`karakuri.claude.bypass`). From a role tab,
+  the new tab runs the role's template and takes over `karakuri.role`, `.ticket`, `.effort` and `.prompt`, the
+  effort's orchestrator is told (`<ticket>: handed off to <tab> (<terminal>)`), and the caller ends and leaves the
+  `herdr-app` document as with `karakuri done`, so that fanout and resume see one tab per ticket; it refuses, as
+  `karakuri done` does, while the caller's working tree has anything uncommitted or unpushed. The new tab is named
+  `--name`, else the caller's tab name followed by ` →`; an orchestrator's and the resources agent's keep the name
+  their role is known by.
 - **`karakuri trust-clone <agent command…>`**: starts an agent past its trust dialog. In a clone
   `~/git/<owner>/<repo>`, or one of its worktrees, it trusts the clone for `claude` (merging the clone's
   `hasTrustDialogAccepted` into Claude Code's global file, under Claude's own lock) or for `codex` (a `-c` table on its
@@ -71,8 +82,8 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
   what it did.
 - **The agents' section** (`programs.karakuri.agentsDoc`, read-only): the `## karakuri` text for the machine to put
   into its agents' instructions: what herdr-core and `hc` are, when and how to spread prepared work with
-  `karakuri fanout`, what to do after spreading, the orchestrators, the resources agent and `karakuri msg`, what to
-  do without herdr, and the helpers an agent may start.
+  `karakuri fanout`, what to do after spreading, the orchestrators, the resources agent, `karakuri msg` and
+  `karakuri handoff`, what to do without herdr, and the helpers an agent may start.
 - **`karakuri session-label`**: a Claude Code hook that keeps each herdr terminal labelled with the Claude session
   in its foreground (`karakuri.claude.session`, its folder, its bypass flag, whether a turn is in progress, and which
   process runs it), and clears those labels when the person ends Claude (`/exit`, Ctrl-C or Ctrl-D). A terminal that

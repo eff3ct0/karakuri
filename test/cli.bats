@@ -11,7 +11,7 @@ setup() {
 	run "${karakuri[@]}" --help
 	[ "$status" -eq 0 ]
 	[[ ${lines[0]} == "Usage: karakuri <command> [arguments]" ]]
-	[[ $output == *"  done      "* && $output == *"  fanout    "* && $output == *"  msg       "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
+	[[ $output == *"  done      "* && $output == *"  fanout    "* && $output == *"  handoff   "* && $output == *"  msg       "* && $output == *"  resume    "* && $output == *"  session-label  "* && $output == *"  slot      "* && $output == *"  trust-clone  "* ]]
 	[[ $output == *"herdr-fanout and agent-slot are aliases"* ]]
 }
 
@@ -112,4 +112,21 @@ setup() {
 	[ "$status" -eq 1 ]
 	# shellcheck disable=SC2016 # the message names the variable
 	[ "$output" = 'karakuri done: not in a herdr terminal (no $HC_TERMINAL_ID): nothing ended' ]
+}
+
+@test "karakuri handoff: its help, and its refusals outside herdr and on misuse" {
+	run "${karakuri[@]}" handoff --help
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "Usage: karakuri handoff <summary file> [--name <tab name>]" ]
+	run "${karakuri[@]}" handoff
+	[ "$status" -eq 2 ]
+	[ "${lines[0]}" = "Usage: karakuri handoff <summary file> [--name <tab name>]" ]
+	run "${karakuri[@]}" handoff --bogus
+	[ "$status" -eq 2 ]
+	[ "$output" = "karakuri handoff: unknown option --bogus (see --help)" ]
+	echo "carry on" >"$BATS_TEST_TMPDIR/summary.md"
+	run env -u HC_TERMINAL_ID "${karakuri[@]}" handoff "$BATS_TEST_TMPDIR/summary.md"
+	[ "$status" -eq 1 ]
+	# shellcheck disable=SC2016 # the message names the variable
+	[ "$output" = 'karakuri handoff: not in a herdr terminal (no $HC_TERMINAL_ID): nothing handed off' ]
 }

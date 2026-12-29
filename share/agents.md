@@ -74,6 +74,14 @@ each ticket claimed before its role starts on it.
   orchestrator (with none live, it refills the effort itself), then ends your terminal, which closes your tab and
   your session. The resources agent never runs it.
 - **Heavy jobs** still take a slot with `karakuri slot run`, with no message to anyone.
+- **`karakuri handoff <summary file> [--name <tab name>]`** hands your work to a fresh Claude session in a new tab,
+  right after yours, which carries on from the summary. When the context notice asks for a handoff, at the next
+  natural stopping point write the summary to a file outside your working tree (`mktemp`): the state of the work,
+  links to the issues, pull requests, branches and files that hold it instead of copies of them, the skills the next
+  session should call, and no secrets. Push what is unpushed, then run it. From your own tab, yours stays open: tell
+  @user@ in one line which tab the work moved to, and leave the work to it. From an effort's tab, the new tab takes over your role and ticket,
+  your orchestrator is told, and your terminal ends as with `karakuri done`, which is why it refuses while anything
+  is uncommitted or unpushed.
 
 ### Without herdr
 
