@@ -395,6 +395,9 @@ in
         done
         grep -qF 'then run `karakuri done` as your last act' $templates/orchestrator.md
         absent 'karakuri done' $templates/resources.md
+        # The resources agent starts its own periodic check, so it outlives a session and a reboot.
+        grep -qF 'start a self-paced `/loop` with no interval' $templates/resources.md
+        grep -qF 'Resources role check: measure the machine' $templates/resources.md
         grep -qF '`karakuri done ["<one line>"]`' $agentsDocPath
         grep -qF '`hc kill <name>`, then `hc rm <name>`' $agentsDocPath
         [ "$(sed '1,/^---$/d' $templates/critic-codex.md)" = "$(sed '1,/^---$/d' $templates/critic-claude.md)" ]
