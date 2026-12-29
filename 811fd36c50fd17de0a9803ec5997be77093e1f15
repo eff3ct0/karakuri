@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "e14e3266e92258c3c1e45a0d8c6ce3c41115498c",
+  "head": "811fd36c50fd17de0a9803ec5997be77093e1f15",
+  "recheck": true,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "pass", "evidence": "Last critic's failure fixed: 'unless a loop with it is already running' removed (grep rc=1); template now says 'after `karakuri resume` the one your transcript shows is gone, so start it again even when the transcript says you did', matching fanout.sh:387-390's resume message. /loop prompt equal to the request's once joined (PROMPT-EQUAL). New grep lines match lines 11-13. nix build .#checks.x86_64-linux.modules exit 0. devenv shell -- assay check: 17 checks passed (1 skipped) in 986.96s, exit 0." },
+    { "name": "Resume", "result": "not applicable", "evidence": "Recheck limited by the brief to the last critic's failure (Done) and the diff of the fix." },
+    { "name": "Verbatim", "result": "not applicable", "evidence": "Recheck limited to the Done failure. The fix leaves the request's /loop prompt unchanged (PROMPT-EQUAL); no other agent got a brief." },
+    { "name": "Differential", "result": "pass", "evidence": "Throwaway repo, base e14e326 vs FETCH_HEAD 811fd36: templates and agents.md rendered with sed 's/@user@/Alice/g' (as nix/home-manager.nix:39 renders them) differ only in resources.md's added /loop bullet, which the request asks for. checks.x86_64-linux.modules exit 0 at both." }
+  ]
+}
