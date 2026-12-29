@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Script test of `karakuri handoff` (libexec/handoff.sh) against a real herdr-core started in scratch folders (its own
-# HC_SESSION, HOME and XDG paths), with the real `karakuri msg` beside it, a stand-in `karakuri` on the PATH that the
-# new own tabs run (it records its arguments), stand-in role templates and agents, and scratch git repos for the working
-# trees a role tab checks. Never touches a live core: the scratch core's socket is checked to be under the scratch
+# HC_SESSION, HOME and XDG paths), with the real `karakuri msg` and `karakuri fanout` beside it (fanout builds a
+# role's task, from a fake gh), a stand-in `karakuri` on the PATH that the new own tabs run (it records its arguments),
+# stand-in role templates and agents, and scratch git repos for the working trees a role tab checks. Never touches a live core: the scratch core's socket is checked to be under the scratch
 # folder before anything runs.
-#   handoff.sh <handoff.sh> <msg.sh> <herdr-core>
+#   handoff.sh <handoff.sh> <msg.sh> <fanout.sh> <herdr-core>
 # shellcheck disable=SC2312,SC2310,SC2016 # each check compares the output of what it runs: a command that fails fails the
 # check; backticks in single quotes are text
 set -euo pipefail
 handoff_sh=$1
 msg=$2
-core=$3
+fanout=$3
+core=$4
 
 T=$(mktemp -d)
 chmod 700 "$T"
@@ -47,7 +48,10 @@ check() {
 }
 
 cp "$msg" "$T/libexec/msg.sh"
-chmod +x "$T/libexec/msg.sh"
+cp "$fanout" "$T/libexec/fanout.sh"
+# Their shebangs name the bash that runs this test: /usr/bin/env is not in the Nix build sandbox.
+sed -i "1s|.*|#!$(command -v bash)|" "$T"/libexec/*.sh
+chmod +x "$T"/libexec/*.sh
 
 # The `karakuri` an own tab's new terminal runs: it writes its folder and its arguments, NUL-separated, where the test
 # reads them, says it is idle, and keeps each line it is sent; with EXIT-NOW in its last argument it exits at once,
@@ -63,6 +67,12 @@ while IFS= read -r line; do
   printf '%s\n' "$line" >>"$HANDOFF_TEST/input-$HC_TERMINAL_ID"
 done
 exec sleep 600
+EOF
+# gh, as fanout reads the effort: acme/widgets#1, a plain parent issue (not a wayfinder map).
+cat >"$T/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1 $2" == "api repos/acme/widgets/issues/1" ]] || exit 1
+echo '{"number": 1, "html_url": "https://github.com/acme/widgets/issues/1", "labels": [{"name": "plan"}]}'
 EOF
 # The role agents: fakeagent writes its folder, says it is idle and keeps each line it is sent, its first message among
 # them; fakestuck says nothing, like an agent at a dialog.
@@ -273,6 +283,13 @@ refused 1 "cannot read the summary file $T/missing.md: nothing handed off" "$own
 refused 1 "the summary file $T/blank.md is empty: nothing handed off" "$own" "$T/plain" "$T/blank.md"
 refused 1 "herdr-core does not know this terminal (t999)" t999 "$T/plain" "$T/summary.md"
 refused 1 "this terminal is in no herdr space" "$nospace" "$T/plain" "$T/summary.md"
+# 40000 arrows: 40000 characters, 120000 bytes, over what one argument may hold.
+printf '→%.0s' $(seq 40000) >"$T/big.md"
+refused 1 "the summary file $T/big.md is over 100000 bytes: nothing handed off" "$own" "$T/plain" "$T/big.md"
+child=$(hc run --bg --json --parent "$next" --cwd "$T/plain" --label herdr.space=spA -- sleep 600 | jq -r .address)
+refused 1 "this terminal is an hc child of $next, which waits on it: only a tab nobody waits on hands off; nothing handed off" \
+	"$child" "$T/plain" "$T/summary.md"
+hc kill "$child" >/dev/null && hc rm "$child" >/dev/null
 check "no terminal was started" test "$(terminals)" = "$before"
 
 echo "=== an own tab"
@@ -296,15 +313,21 @@ check "the caller lives on, its labels as they were" test "$(labels "$own")" = \
 	'{"herdr.space":"spA","herdr.tab":"tbA","karakuri.claude.bypass":"1"}'
 check "its tab stays" test "$(shows tbA)" = "[\"$own\"]"
 
-echo "=== an own tab no tab shows, without bypass, with --name"
+echo "=== an own tab no tab shows, without bypass, with --name, its Claude started with --model"
+# A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>.
+bash -c 'sleep 600; :' claude --model test-model &
+fake_claude=$!
+read -r -a stat <<<"$(sed 's/.*) //' "/proc/$fake_claude/stat")"
+hc label "$loose" "karakuri.claude.proc=$(cat /proc/sys/kernel/random/boot_id)/$fake_claude/${stat[19]}" >/dev/null
 out=$(from "$loose" "$T/plain/" --name "fresh start" "$T/summary.md")
+kill "$fake_claude" 2>/dev/null || true
 echo "$out"
 new2=$(tab_terminal "fresh start")
 check "a new tab, named as given" test -n "$new2"
 check "last in the caller's space" test "$(tabs_of spA | tail -n 1)" = "$(label "$new2" herdr.tab)=fresh start"
 waitfor "$T/argv-$new2"
-printf '%s\0' trust-clone claude -- "$(cat "$T/summary.md")"$'\n' >"$T/want-argv"
-check "no --dangerously-skip-permissions" cmp "$T/argv-$new2" "$T/want-argv"
+printf '%s\0' trust-clone claude --model test-model -- "$(cat "$T/summary.md")"$'\n' >"$T/want-argv"
+check "the caller's model, and no --dangerously-skip-permissions" cmp "$T/argv-$new2" "$T/want-argv"
 check "the caller lives on" live "$loose"
 
 echo "=== a new own-tab agent that exits at once, or says nothing"
@@ -356,8 +379,12 @@ sent to $orch
 its labels moved to $role_new
 its tab is out of the herdr-app document
 ending $worker: its session ends now"
-check "the new agent got its role's body and the summary as its first message" \
-	input_is "$role_new" "$(printf 'Role: `implementer`.\n\n%s' "$(cat "$T/summary.md")")"
+lead_in="The session before you in this role handed off its work before its context window ran out. Carry on from its summary:"
+task=$("${E[@]}" bash "$T/libexec/fanout.sh" --task "$role_new")
+check "the task is what karakuri fanout gives the role: the ticket's skill, the slot rule, the words filled" \
+	test "${task%%$'\n'*}|$(grep -c 'karakuri slot run -l' <<<"$task")|${task##*$'\n'}" = "/mattpocock-skills:implement $T2|1|keep $T2 small"
+check "the new agent got its role's body, that task, the lead-in and the summary as its first message" \
+	input_is "$role_new" "$(printf 'Role: `implementer`.\n\n%s\n\n%s\n\n%s' "$task" "$lead_in" "$(cat "$T/summary.md")")"
 check "in the caller's folder" test "$(cat "$T/cwd-$role_new")" = "$T/wt"
 check "it carries the caller's karakuri labels" test "$(labels "$role_new")" = \
 	"$(jq -cS -n --arg t "$(label "$role_new" herdr.tab)" --arg e "$E1" --arg k "$T2" \
@@ -383,6 +410,8 @@ out=$(from "$orch" "$T/plain" "$T/summary.md")
 echo "$out"
 orch_new=$(tab_terminal orchestrator)
 check "its new tab keeps the name orchestrator" test -n "$orch_new"
+check "its first message: the body, the effort and its words, the lead-in, the summary" \
+	input_is "$orch_new" "$(printf 'Role: `orchestrator`.\n\n%s\n\nkeep %s small\n\n%s\n\n%s' "$E1" "$E1" "$lead_in" "$(cat "$T/summary.md")")"
 check "it tells nobody" grep -qxF "the orchestrator: nobody to tell" <<<"$out"
 check "the new orchestrator carries its labels" test "$(label "$orch_new" karakuri.role)/$(label "$orch_new" karakuri.effort)/$(label "$orch_new" karakuri.prompt)" = \
 	"orchestrator/$E1/keep {url} small"

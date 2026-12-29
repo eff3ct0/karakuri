@@ -81,7 +81,8 @@ each ticket claimed before its role starts on it.
   session should call, and no secrets. Push what is unpushed, then run it. From your own tab, yours stays open: tell
   @user@ in one line which tab the work moved to, and leave the work to it. From an effort's tab, the new tab takes over your role and ticket,
   your orchestrator is told, and your terminal ends as with `karakuri done`, which is why it refuses while anything
-  is uncommitted or unpushed.
+  is uncommitted or unpushed. An hc child (a critic, a helper whose parent waits on it) never hands off: it finishes
+  its task or reports to its parent.
 
 ### Without herdr
 

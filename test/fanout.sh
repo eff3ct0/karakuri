@@ -327,6 +327,31 @@ for t in $(jq -r '.tabs[1:][].root.children[0].content.terminal' <<<"$space"); d
 $role"
 	check "$t: its first message is the role's body and the ticket's task" input_is "$t" "$(first_message "$role" "$(wayfinder_task "$n")")"
 done
+echo "=== --task: the task a terminal it started was given, as \`karakuri handoff\` asks for it"
+v=$(doc | jq .version)
+edits=$(grep -c 'issue edit' "$T/gh.log" || true)
+for t in $(jq -r '.tabs[1:][].root.children[0].content.terminal' <<<"$space"); do
+	n=$(jq -r --arg t "$t" '.tabs[] | select(.root.children[0].content.terminal == $t) | .name | ltrimstr("#") | split(" ")[0]' <<<"$space")
+	check "$t: --task prints the ticket's task, as its first message has it" test "$(run --task "$t")" = "$(wayfinder_task "$n")"
+done
+check "the orchestrator: --task prints the effort" test "$(run --task "$orch")" = "$w/1"
+check "the resources agent: --task prints its task" \
+	test "$(run --task "$res")" = "Measure this machine now, then answer the orchestrators as they write to you."
+check "--task claims nothing" test "$(grep -c 'issue edit' "$T/gh.log" || true)" = "$edits"
+check "--task writes nothing" test "$(doc | jq .version)" = "$v"
+set +e
+out=$(run --task "$orch" acme/widgets#1 2>&1)
+status=$?
+set -e
+check "--task with an effort: fails" test "$status/$out" = "1/karakuri fanout: --task takes no effort and no other mode"
+bare=$(hc run --bg --json -- sleep 600 | jq -r .address)
+set +e
+out=$(run --task "$bare" 2>&1)
+status=$?
+set -e
+check "--task of a terminal with no role: fails" test "$status/$out" = "1/karakuri fanout: $bare has no karakuri.role label: no role, no task"
+hc kill "$bare" >/dev/null && hc rm "$bare" >/dev/null
+
 check "#2 is an implementer, #6 hitl, #7 a researcher" \
 	test "$(for n in 2 6 7; do hc get "$(labelled "karakuri.ticket=$w/$n")" --json | jq -r '.labels["karakuri.role"]'; done | tr '\n' ' ')" = "implementer hitl researcher "
 
@@ -384,6 +409,13 @@ check "the words come after the task, placeholders filled" \
 	input_is "$t" "$(first_message implementer "$(wayfinder_task 2)"$'\n\n'"Sí a todas las recomendaciones: \"#2\" de $w/1, \$HOME
 y otra línea")"
 check "and go on in the label, as given" test "$(hc get "$t" --json | jq -r '.labels["karakuri.prompt"]')" = "$words"
+check "--task gives the words too, placeholders filled" test "$(run --task "$t")" = "$(wayfinder_task 2)"$'\n\n'"Sí a todas las recomendaciones: \"#2\" de $w/1, \$HOME
+y otra línea"
+orch_words=$(hc ls --json --label karakuri.role=orchestrator --label "karakuri.effort=$w/1" | jq -r '.terminals[0].address')
+hc label "$orch_words" "karakuri.prompt=$words" >/dev/null
+check "the orchestrator's --task: the effort, then its words filled for the effort" test "$(run --task "$orch_words")" = "$w/1"$'\n\n'"Sí a todas las recomendaciones: \"#1\" de $w/1, \$HOME
+y otra línea"
+hc label "$orch_words" karakuri.prompt= >/dev/null
 
 echo "=== --space for an effort that has one"
 unclaim

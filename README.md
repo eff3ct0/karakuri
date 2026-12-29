@@ -53,14 +53,17 @@ replaceable. The name is the Edo-period mechanical automata, からくり.
 - **`karakuri handoff <summary file> [--name <tab name>]`**: an agent near the end of its context window hands its
   work to a fresh Claude session in a new herdr tab, placed right after its own in its space and started in its
   folder, whose first message is the summary file's content (read by the command, never through a shell). From an own
-  tab, the caller stays open and the new tab runs `karakuri trust-clone claude`, with
-  `--dangerously-skip-permissions` when the caller's session runs with it (`karakuri.claude.bypass`). From a role tab,
-  the new tab runs the role's template and takes over `karakuri.role`, `.ticket`, `.effort` and `.prompt`, the
+  tab, the caller stays open and the new tab runs `karakuri trust-clone claude`, on the `--model` the caller's Claude
+  was started with and with `--dangerously-skip-permissions` when the caller's session runs with it
+  (`karakuri.claude.proc`, `karakuri.claude.bypass`). From a role tab, the new tab runs the role's template, its task
+  being what `karakuri fanout` gives that role (`karakuri fanout --task`: the ticket's skill, the slot rule and the
+  standing words; an orchestrator's effort and words) followed by the summary, and takes over `karakuri.role`,
+  `.ticket`, `.effort` and `.prompt`, the
   effort's orchestrator is told (`<ticket>: handed off to <tab> (<terminal>)`), and the caller ends and leaves the
   `herdr-app` document as with `karakuri done`, so that fanout and resume see one tab per ticket; it refuses, as
   `karakuri done` does, while the caller's working tree has anything uncommitted or unpushed. The new tab is named
   `--name`, else the caller's tab name followed by ` →`; an orchestrator's and the resources agent's keep the name
-  their role is known by.
+  their role is known by. A terminal with an hc parent (a critic, a helper its parent waits on) never hands off.
 - **`karakuri trust-clone <agent command…>`**: starts an agent past its trust dialog. In a clone
   `~/git/<owner>/<repo>`, or one of its worktrees, it trusts the clone for `claude` (merging the clone's
   `hasTrustDialogAccepted` into Claude Code's global file, under Claude's own lock) or for `codex` (a `-c` table on its

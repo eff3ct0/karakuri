@@ -35,7 +35,7 @@ done | fanout | handoff | msg | resume | session-label | slot | trust-clone)
 	command=$1
 	shift
 	export KARAKURI_PROG=${KARAKURI_PROG:-karakuri $command}
-	# done runs msg and fanout from the same folder, handoff runs msg from it, and each unsets it itself.
+	# done and handoff run msg and fanout from the same folder, and each unsets it itself.
 	[[ $command != "done" && $command != handoff ]] || export KARAKURI_LIBEXEC=$libexec
 	exec "$libexec/$command.sh" "$@"
 	;;

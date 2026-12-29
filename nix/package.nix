@@ -96,7 +96,7 @@ let
     text = builtins.readFile ../libexec/done.sh;
   };
   # handoff checks a role tab's working tree with git, starts the new agent and ends its own terminal through the
-  # declared core, as done does; it runs msg.sh from the folder karakuri gives it.
+  # declared core, as done does; it runs msg.sh and fanout.sh (for a role's task) from the folder karakuri gives it.
   handoff = writeShellApplication {
     name = "handoff.sh";
     runtimeInputs = [

@@ -58,17 +58,22 @@ a GitHub issue, read it before changing behaviour.
     `karakuri.ticket`), the message it sends through `karakuri msg orchestrator` (`<ticket>: done, <report>`), the
     refill it runs with none live (`karakuri fanout` with no arguments), and that it takes its terminal out of the
     `herdr-app` document and ends and removes it;
-  - `karakuri handoff <summary file> [--name <tab name>]`: its refusals (a role tab's working tree with anything
-    uncommitted, or commits on no remote; a role with no herdr-core template; an empty or unreadable summary) and exit
-    codes (2 on misuse, 1 for any other failure), the labels it reads (`herdr.space`, `karakuri.claude.bypass`,
+  - `karakuri handoff <summary file> [--name <tab name>]`: its refusals (a terminal with an hc parent; a role tab's
+    working tree with anything uncommitted, or commits on no remote; a role with no herdr-core template; an empty or
+    unreadable summary, or one over 100000 bytes) and exit codes (2 on misuse, 1 for any other failure), the labels it
+    reads (`herdr.space`, `karakuri.claude.bypass`, `karakuri.claude.proc`,
     `karakuri.role`, `.ticket`, `.effort`, `.prompt`) and writes on the new terminal (`herdr.space`, `herdr.tab`,
     `herdr.seen`, and a role tab's `karakuri.*` four, which it takes off the caller), the command an own tab's new
-    terminal runs (`karakuri trust-clone claude [--dangerously-skip-permissions] -- <summary>`), the new tab's place
+    terminal runs (`karakuri trust-clone claude [--model <model>] [--dangerously-skip-permissions] -- <summary>`), a role
+    tab's first task (what `karakuri fanout --task` prints for the caller, a line saying a session handed off, the
+    summary), the new tab's place
     and name in the `herdr-app` document (right after the caller's, `--name` or the caller's name with ` →`, an
     orchestrator's and the resources agent's keeping theirs), the
     message it sends through `karakuri msg orchestrator` (`<ticket>: handed off to <tab> (<terminal>)`), its output
     (`handed off to <space> / <tab> (<terminal>)` first), and that a role tab's caller then leaves the document and
     ends as with `karakuri done`;
+  - `karakuri fanout --task <terminal>`: the task fanout gives the role of a terminal it started, built from its
+    labels as fanout builds it, which `karakuri handoff` puts before a role's summary;
   - the commands `karakuri fanout`, `karakuri resume` and `karakuri slot`, and the aliases `herdr-fanout` and
     `agent-slot`, which print their own names: their options, output, exit codes, the labels they write (herdr's
     `herdr.space`, `herdr.tab` and `herdr.seen`, and `karakuri.effort`, `karakuri.ticket`, `karakuri.role`,
@@ -142,7 +147,8 @@ a GitHub issue, read it before changing behaviour.
     folders, the same way, with the real `libexec/msg.sh` beside it, a stand-in for `libexec/fanout.sh` that records
     the refills, and scratch git repos for the working trees it checks.
   - `test/handoff.bats` runs `test/handoff.sh`, which runs `libexec/handoff.sh` against a real herdr-core started in
-    scratch folders, the same way, with the real `libexec/msg.sh` beside it, a stand-in `karakuri` that an own tab's
+    scratch folders, the same way, with the real `libexec/msg.sh` and `libexec/fanout.sh` beside it (a fake `gh` for
+    the effort fanout reads to build a role's task), an hc child it must refuse, a stand-in `karakuri` that an own tab's
     new terminal runs (it records its arguments, so the summary is checked byte for byte), stand-in role templates and
     agents, and a scratch git repo for the working tree a role tab checks. `KARAKURI_HANDOFF_WATCH` shortens the 60 s
     a new own-tab agent has to report.

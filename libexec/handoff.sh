@@ -3,13 +3,15 @@
 # herdr tab, right after its own in its space, which carries on from a summary the agent wrote.
 #
 # The summary file's content is the new session's first message, read here and never through a shell. An own tab (one
-# with no karakuri.role label) stays open and idle, and the new one runs `karakuri trust-clone claude`, with
-# --dangerously-skip-permissions when the caller's session runs with it (karakuri.claude.bypass, which `karakuri
-# session-label` writes), and the summary as its prompt. A role tab hands over its role: the new terminal runs the
-# role's template, as `karakuri fanout` starts it, with the summary as its task, and takes over the labels karakuri
-# reads (karakuri.role, .ticket, .effort, .prompt); the effort's orchestrator is told through `karakuri msg`, and the
-# caller ends and leaves the `herdr-app` document as `karakuri done` does, so that fanout and resume see one tab per
-# ticket. A role tab refuses, as `karakuri done` does, while its working tree holds anything uncommitted or unpushed.
+# with no karakuri.role label) stays open and idle, and the new one runs `karakuri trust-clone claude`, on the model
+# the caller's Claude was started with and with --dangerously-skip-permissions when the caller's session runs with it
+# (karakuri.claude.bypass and .proc, which `karakuri session-label` writes), and the summary as its prompt. A role tab
+# hands over its role: the new terminal runs the role's template, as `karakuri fanout` starts it, with the task fanout
+# gives that role (`fanout.sh --task`) and the summary, and takes over the labels karakuri reads (karakuri.role,
+# .ticket, .effort, .prompt); the effort's orchestrator is told through `karakuri msg`, and the caller ends and leaves
+# the `herdr-app` document as `karakuri done` does, so that fanout and resume see one tab per ticket. A role tab
+# refuses, as `karakuri done` does, while its working tree holds anything uncommitted or unpushed. An hc child (a
+# terminal with a parent waiting on it) never hands off.
 set -euo pipefail
 
 # The name this was called by, for its messages, and the folder of the other subcommands' scripts, which `karakuri`
@@ -29,15 +31,18 @@ as its first message. The new tab is named <tab name>, else this tab's name foll
 (an orchestrator's and the resources agent's keep their name as it is).
 
   An own tab (no karakuri.role label) stays open; the new tab runs
-  `karakuri trust-clone claude [--dangerously-skip-permissions] -- <summary>`, the flag when this
-  terminal's session runs with it (karakuri.claude.bypass=1).
+  `karakuri trust-clone claude [--model <model>] [--dangerously-skip-permissions] -- <summary>`:
+  the model this terminal's Claude was started with, and the flag when its session runs with it
+  (karakuri.claude.bypass=1).
 
   A role tab hands over its role, in order, stopping at the first step that fails:
   1. refuses while the git working tree it runs in has anything uncommitted, or commits on no
      remote (when it has an origin), as `karakuri done` does: run it from your worktree;
-  2. starts the role's herdr-core template with the summary as its task, in a terminal
-     labelled with this one's karakuri.role, .ticket, .effort and .prompt, and puts its tab
-     into the herdr-app document;
+  2. starts the role's herdr-core template in a terminal labelled with this one's
+     karakuri.role, .ticket, .effort and .prompt, and puts its tab into the herdr-app document.
+     Its task is what `karakuri fanout` gives the role (`karakuri fanout --task`: the ticket's
+     skill, the slot rule and the standing words; an orchestrator's effort and words), a line
+     saying a session handed off, and the summary;
   3. tells the orchestrator of the effort with `karakuri msg orchestrator`
      ("<ticket>: handed off to <tab> (<terminal>)"); an orchestrator and the resources agent
      tell nobody, and no live orchestrator is no failure;
@@ -45,7 +50,8 @@ as its first message. The new tab is named <tab name>, else this tab's name foll
      and ends and removes it, which ends this session.
 
 Until the new agent has taken its first message nothing changes here. It runs only inside a
-herdr terminal ($HC_TERMINAL_ID).
+herdr terminal ($HC_TERMINAL_ID) with no hc parent: a critic or a helper another terminal started
+and waits on never hands off.
 
 Environment:
   KARAKURI_HANDOFF_WATCH  how long, in seconds, a new own-tab agent has to report its status
@@ -113,12 +119,13 @@ watch_s=${KARAKURI_HANDOFF_WATCH:-60}
 me=$HC_TERMINAL_ID
 
 # The summary, byte for byte (a NUL ends it): read takes it whole, trailing newlines included, and it is passed on as
-# one argument, never through a shell. A process argument holds at most 128 KiB.
+# one argument, never through a shell. A process argument holds at most 128 KiB, counted in bytes.
 [[ -f $file && -r $file ]] || die "cannot read the summary file $file: nothing handed off"
 summary=""
 IFS= read -r -d '' summary <"$file" || true
 [[ -n ${summary//[[:space:]]/} ]] || die "the summary file $file is empty: nothing handed off"
-((${#summary} <= 100000)) || die "the summary file $file is over 100000 characters: nothing handed off"
+bytes=$(wc -c <"$file") || die "cannot read the summary file $file: nothing handed off"
+((bytes <= 100000)) || die "the summary file $file is over 100000 bytes: nothing handed off"
 here=$PWD
 
 # The core the Herdr app runs here, found the way `karakuri fanout` finds it.
@@ -135,6 +142,13 @@ ticket=$(label karakuri.ticket)
 prompt=$(label karakuri.prompt)
 space=$(label herdr.space)
 bypass=$(label karakuri.claude.bypass)
+proc=$(label karakuri.claude.proc)
+
+# An hc child (a critic, a delegated helper) has a parent waiting on it: a new session with no parent would leave that
+# parent waiting on an idle terminal, and outlive its `hc kill`.
+parent=$(jq -r '.parent // empty' <<<"$rec")
+[[ -z $parent ]] ||
+	die "this terminal is an hc child of $parent, which waits on it: only a tab nobody waits on hands off; nothing handed off"
 
 # A role tab's working tree: nothing uncommitted, and, with an origin, no commit on no remote, as `karakuri done`
 # checks it. Where git cannot tell, it refuses, as grove does.
@@ -242,14 +256,42 @@ if ! $named; then
 	fi
 fi
 
+# The model the caller's Claude was started with (--model on the command line of the process karakuri.claude.proc
+# names: <boot id>/<pid>/<start time>), for an own tab's new session; none when it cannot tell, and Claude picks its
+# default.
+model=""
+if [[ -z $role && $proc =~ ^([^/]+)/([0-9]+)/([0-9]+)$ ]]; then
+	pid=${BASH_REMATCH[2]}
+	start=${BASH_REMATCH[3]}
+	boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || boot=""
+	stat=$(cat "/proc/$pid/stat" 2>/dev/null) || stat=""
+	read -r -a fields <<<"${stat##*) }"
+	if [[ ${BASH_REMATCH[1]} == "$boot" && -n $stat && ${fields[19]:-} == "$start" ]] &&
+		mapfile -d '' -t argv <"/proc/$pid/cmdline" 2>/dev/null; then
+		for ((i = 0; i < ${#argv[@]}; i++)); do
+			case ${argv[i]} in
+			--model) model=${argv[i + 1]:-} ;;
+			--model=*) model=${argv[i]#--model=} ;;
+			*) ;;
+			esac
+		done
+	fi
+fi
+lead_in="The session before you in this role handed off its work before its context window ran out. Carry on from its summary:"
+
 # What the new terminal runs: the role's template, or Claude Code on the summary.
 if [[ -n $role ]]; then
 	templates=$("$hc_bin" templates --json) || die "cannot read herdr-core's templates; nothing handed off"
 	jq -e --arg role "$role" 'any(.templates[]?; .name == $role)' <<<"$templates" >/dev/null ||
 		die "no herdr-core template for its role, $role; nothing handed off"
-	run=("$role" "$summary")
+	# What `karakuri fanout` gives this role (its ticket's skill, the slot rule, the standing words; an orchestrator's
+	# effort and words), as fanout builds it, then the summary.
+	task=$(KARAKURI_PROG="karakuri fanout" "$libexec/fanout.sh" --task "$me") ||
+		die "cannot build the task karakuri fanout gives $role; nothing handed off"
+	run=("$role" "$task"$'\n\n'"$lead_in"$'\n\n'"$summary")
 else
 	run=(karakuri trust-clone claude)
+	[[ -z $model ]] || run+=(--model "$model")
 	[[ $bypass != 1 ]] || run+=(--dangerously-skip-permissions)
 	run+=(-- "$summary")
 fi
