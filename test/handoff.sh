@@ -393,7 +393,8 @@ ending $worker: its session ends now"
 lead_in="The session before you in this role handed off its work before its context window ran out. Carry on from its summary:"
 task=$("${E[@]}" bash "$T/libexec/fanout.sh" --task "$role_new")
 check "the task is what karakuri fanout gives the role: the ticket's skill, the slot rule, the words filled" \
-	test "${task%%$'\n'*}|$(grep -c 'karakuri slot run -l' <<<"$task")|${task##*$'\n'}" = "/mattpocock-skills:implement $T2|1|keep $T2 small"
+	test "${task%%$'\n'*}|$(grep -c 'karakuri slot run -l' <<<"$task")|${task##*$'\n'}" = \
+	"@user@ asks you to run the \`implement\` skill of mattpocock-skills on $T2, as if @user@ had typed \`/mattpocock-skills:implement $T2\`. It only starts from a typed slash command and the Skill tool refuses it, so read its SKILL.md (the newest version of \`~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/implement/SKILL.md\`) and follow it.|1|keep $T2 small"
 check "the new agent got its role's body, that task, the lead-in and the summary as its first message" \
 	input_is "$role_new" "$(printf 'Role: `implementer`.\n\n%s\n\n%s\n\n%s' "$task" "$lead_in" "$(cat "$T/summary.md")")"
 check "in the caller's folder" test "$(cat "$T/cwd-$role_new")" = "$T/wt"
