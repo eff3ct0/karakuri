@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "61144bb",
+  "head": "428bd448886aa70c0fba558af215624aee931959",
+  "recheck": false,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "fail", "evidence": "(a) pass: nix path-info -r --store https://cache.nixos.org /nix/store/qb4n9va1qxmsizw475k14j30dxi3999a-devenv-2.5.0 exits 0 (92 paths). In PR run 52851784096 the install step logs 'these 92 paths will be fetched', 92 'copying path ... from https://cache.nixos.org' lines and no 'building' line, in about 25 s. (b) fail: gh pr checks PR #19 shows 'check fail 40m42s'. FAIL bats, FAIL nix-flake-check, 'not ok 15 karakuri handoff against a scratch herdr-core', 2 of 17 checks failed. The failure is older than the change: main's run 52780496749 at 61144bb fails the same way (karakuri#17's test/handoff.sh). Local devenv shell -- assay check at head: same 2 of 17 failures, actionlint ok." },
+    { "name": "Resume", "result": "pass", "evidence": "The diff is one workflow line plus a comment, exactly what the issue prescribes. The request and the diff are enough to carry on, and no task document is needed." },
+    { "name": "Verbatim", "result": "pass", "evidence": "No briefs went to other agents. The request's command 'nix profile add github:NixOS/nixpkgs/6c59ec34264d197018d9025e28ee7dbfca99c74b#devenv' appears unchanged in check.yml (git diff 61144bb HEAD)." },
+    { "name": "Differential", "result": "pass", "evidence": "Throwaway repo (git init in mktemp -d, git fetch <worktree> HEAD, ASSAY_HITS_LOG unset, GIT_CONFIG_GLOBAL=/dev/null), running devenv shell -- assay check --base 61144bb actionlint. Base x2 and head all exit 0. stdout is the same apart from elapsed time (0.02s at base, 0.01s at head). stderr is the same once devenv's duration fields are stripped, and those fields also differ between the two base runs. Without --base, all three runs exited 2 alike ('no base for the change')." }
+  ]
+}
