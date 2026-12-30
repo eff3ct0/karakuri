@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "61144bb743446d6be07b230e274acec71fef35ef",
+  "head": "f07b9514244cadc20f44180f080658bdaed214ef",
+  "recheck": true,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-6" },
+  "checks": [
+    { "name": "Done", "result": "pass", "evidence": "Both failures fixed. Stand-in and its sleep hold only fds 0-2 (/dev/null) at f07b951, against 0-4, 10 and 63 at 1bcf7e8. Trap removed: bats returns by itself in 48 s, exit 1, and the new check fails. Pid never recorded: the check fails. bats test/handoff.bats at head: exit 0 in 47 s, no sleep left. The check failed 0 times in 1200 runs. assay check, run as three parallel parts: all exit 0 (15 passed, 1 skipped; bats 541.39s, 12 of 12 new lines covered; nix-flake-check 535.29s). Comment and PR body match the code." },
+    { "name": "Resume", "result": "pass", "evidence": "By reading: the request, the diff and the three commits suffice; no task document needed." },
+    { "name": "Verbatim", "result": "pass", "evidence": "No briefs to other agents; argv claude --model test-model unchanged." },
+    { "name": "Differential", "result": "pass", "evidence": "nix develop -c bats test/handoff.bats: 1bcf7e8 and f07b951 give identical stdout, stderr and exit code 0. Base 61144bb exits 1 on the fanout task expectation and leaves a sleep 600 (ended by hand); both differences are the requested changes." }
+  ]
+}
