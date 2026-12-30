@@ -28,7 +28,9 @@ KARAKURI_HANDOFF_WATCH=5 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1)
 for v in BASH_ENV BASH_XTRACEFD $(compgen -e | grep '^KCOV_' || true); do
 	[[ -z ${!v:-} ]] || E+=("$v=${!v}")
 done
+fake_claude=
 stop() {
+	[[ -z $fake_claude ]] || kill "$fake_claude" 2>/dev/null || true
 	"${E[@]}" "$core" server stop --json >/dev/null 2>&1 || true
 	case "${T:?}" in
 	/tmp/* | "${TMPDIR:-/tmp}"/*) rm -rf "${T:?}" ;;
@@ -314,14 +316,28 @@ check "the caller lives on, its labels as they were" test "$(labels "$own")" = \
 check "its tab stays" test "$(shows tbA)" = "[\"$own\"]"
 
 echo "=== an own tab no tab shows, without bypass, with --name, its Claude started with --model"
-# A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>.
-bash -c 'sleep 600; :' claude --model test-model &
+# A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>. Its argv
+# is what handoff reads. It ends its sleep when it is ended, so that nothing it starts outlives the test; and should
+# one outlive it anyway, it holds none of the descriptors it inherits (bats's output, a slot's lock): its stdio is
+# /dev/null and it closes the rest.
+SLEEP_PID_FILE="$T/fake-claude-sleep" bash -c 'for fd in /proc/$$/fd/*; do
+	fd=${fd##*/}
+	[[ $fd -le 2 ]] || eval "exec $fd>&-"
+done
+trap "kill \$! 2>/dev/null; exit" TERM
+sleep 600 &
+echo "$!" >"$SLEEP_PID_FILE"
+wait' claude --model test-model >/dev/null 2>&1 </dev/null &
 fake_claude=$!
 read -r -a stat <<<"$(sed 's/.*) //' "/proc/$fake_claude/stat")"
 hc label "$loose" "karakuri.claude.proc=$(cat /proc/sys/kernel/random/boot_id)/$fake_claude/${stat[19]}" >/dev/null
 out=$(from "$loose" "$T/plain/" --name "fresh start" "$T/summary.md")
 kill "$fake_claude" 2>/dev/null || true
+wait "$fake_claude" 2>/dev/null || true
+fake_claude=
 echo "$out"
+check "the stand-in for the caller's Claude leaves no sleep behind" \
+	bash -c 'pid=$(cat "$1") && [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null' _ "$T/fake-claude-sleep"
 new2=$(tab_terminal "fresh start")
 check "a new tab, named as given" test -n "$new2"
 check "last in the caller's space" test "$(tabs_of spA | tail -n 1)" = "$(label "$new2" herdr.tab)=fresh start"
@@ -382,7 +398,8 @@ ending $worker: its session ends now"
 lead_in="The session before you in this role handed off its work before its context window ran out. Carry on from its summary:"
 task=$("${E[@]}" bash "$T/libexec/fanout.sh" --task "$role_new")
 check "the task is what karakuri fanout gives the role: the ticket's skill, the slot rule, the words filled" \
-	test "${task%%$'\n'*}|$(grep -c 'karakuri slot run -l' <<<"$task")|${task##*$'\n'}" = "/mattpocock-skills:implement $T2|1|keep $T2 small"
+	test "${task%%$'\n'*}|$(grep -c 'karakuri slot run -l' <<<"$task")|${task##*$'\n'}" = \
+	"@user@ asks you to run the \`implement\` skill of mattpocock-skills on $T2, as if @user@ had typed \`/mattpocock-skills:implement $T2\`. It only starts from a typed slash command and the Skill tool refuses it, so read its SKILL.md (the newest version of \`~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/implement/SKILL.md\`) and follow it.|1|keep $T2 small"
 check "the new agent got its role's body, that task, the lead-in and the summary as its first message" \
 	input_is "$role_new" "$(printf 'Role: `implementer`.\n\n%s\n\n%s\n\n%s' "$task" "$lead_in" "$(cat "$T/summary.md")")"
 check "in the caller's folder" test "$(cat "$T/cwd-$role_new")" = "$T/wt"
