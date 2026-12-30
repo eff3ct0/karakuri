@@ -257,12 +257,21 @@ labels_of() {
 # Many agents share this machine: their heavy jobs queue for a slot (`karakuri slot`).
 # shellcheck disable=SC2016 # the backticks are text for the agent
 slot_rule='Before every heavy job (devenv test, nix flake check, nix build, bats/kcov, sbt, cargo, docker, each side of a critic'"'"'s differential run) take a slot with `karakuri slot run -l "<ticket>: <what>" -- <cmd>` (it may wait: run it in the background), and put this rule in every critic or subagent brief that runs heavy commands.'
+# The skill is named in words, not as a slash command: the task reaches the agent after the role's instructions (and
+# hc wraps what it sends), so Claude Code never runs a slash command in it, and these skills refuse the Skill tool
+# (disable-model-invocation).
+skill_task() {
+	local skill=$1 args=$2
+	# shellcheck disable=SC2016 # the backticks are text for the agent
+	printf '%s asks you to run the `%s` skill of mattpocock-skills on %s, as if %s had typed `/mattpocock-skills:%s %s`. It only starts from a typed slash command and the Skill tool refuses it, so read its SKILL.md (the newest version of `~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/%s/SKILL.md`) and follow it.' \
+		"$user_name" "$skill" "$args" "$user_name" "$skill" "$args" "$skill"
+}
 task_of() {
 	local number=$1 url=$2 text
 	if [[ $wayfinder == true ]]; then
-		text="/mattpocock-skills:wayfinder $effort_url #$number"
+		text=$(skill_task wayfinder "$effort_url #$number")
 	else
-		text="/mattpocock-skills:implement $url"
+		text=$(skill_task implement "$url")
 	fi
 	text+=$'\n\n'"$slot_rule"
 	if [[ -n $prompt ]]; then

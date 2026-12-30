@@ -18,7 +18,7 @@ chmod 700 "$T/run"
 # agent fails fast.
 E=(env -i HOME="$T/home" PATH="$T/bin:$PATH" SHELL="$(command -v bash)" TERM=dumb
 XDG_RUNTIME_DIR="$T/run" XDG_CONFIG_HOME="$T/config" XDG_STATE_HOME="$T/state" XDG_DATA_HOME="$T/data"
-HC_SESSION=fanouttest HC_READY_MS=3000 FANOUT_TEST="$T" REAL_CORE="$core")
+HC_SESSION=fanouttest HC_READY_MS=3000 FANOUT_TEST="$T" REAL_CORE="$core" KARAKURI_USER_NAME=Alice)
 # kcov, when it measures this test's coverage, follows the scripts bash runs through BASH_ENV, BASH_XTRACEFD and its
 # KCOV_ variables.
 for v in BASH_ENV BASH_XTRACEFD $(compgen -e | grep '^KCOV_' || true); do
@@ -248,7 +248,13 @@ seeded=$(doc | jq -c '.value.spaces[0]')
 # Each ticket's task: its skill, the rule for heavy jobs, and any words given.
 # shellcheck disable=SC2016 # the backticks are text for the agent
 rule='Before every heavy job (devenv test, nix flake check, nix build, bats/kcov, sbt, cargo, docker, each side of a critic'"'"'s differential run) take a slot with `karakuri slot run -l "<ticket>: <what>" -- <cmd>` (it may wait: run it in the background), and put this rule in every critic or subagent brief that runs heavy commands.'
-wayfinder_task() { printf '/mattpocock-skills:wayfinder %s/1 #%s\n\n%s' "$w" "$1" "$rule"; }
+# The skill is named in words, never as a slash command: Claude Code would not run one there.
+skill_task() {
+	# shellcheck disable=SC2016 # the backticks are text for the agent
+	printf 'Alice asks you to run the `%s` skill of mattpocock-skills on %s, as if Alice had typed `/mattpocock-skills:%s %s`. It only starts from a typed slash command and the Skill tool refuses it, so read its SKILL.md (the newest version of `~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/%s/SKILL.md`) and follow it.' \
+		"$1" "$2" "$1" "$2" "$1"
+}
+wayfinder_task() { printf '%s\n\n%s' "$(skill_task wayfinder "$w/1 #$1")" "$rule"; }
 first_message() { printf 'Role: `%s`.\n\n%s' "$1" "$2"; }
 
 echo "=== --dry-run"
@@ -440,7 +446,7 @@ out=$(run --space plans acme/widgets#10)
 echo "$out"
 t=$(labelled "karakuri.ticket=$w/11")
 check "#11 started as implementer" test "$(hc get "$t" --json | jq -r .template)" = implementer
-check "with the implement skill" input_is "$t" "$(first_message implementer "/mattpocock-skills:implement $w/11"$'\n\n'"$rule")"
+check "with the implement skill" input_is "$t" "$(first_message implementer "$(skill_task implement "$w/11")"$'\n\n'"$rule")"
 check "#12 (needs-info) is left" grep -qxF "#12 Ask: not spread, no role for its labels (needs-info): $w/12" <<<"$out"
 plans=$(doc | jq -c '.value.spaces[] | select(.name == "plans")')
 check "another effort gets an orchestrator of its own, first in its space" \
