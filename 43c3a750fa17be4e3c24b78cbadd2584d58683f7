@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "base": "28fb5e8bc86d368bc76cd3a9e92c737d1e4f6672",
+  "head": "43c3a750fa17be4e3c24b78cbadd2584d58683f7",
+  "recheck": false,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    {
+      "name": "Done",
+      "result": "fail",
+      "evidence": "Scope of request and correction covered (sources, comparison, generalized recommendations with packaging and default path, fixco as first adopter, non-adoption list, open questions); ~120 quotes/facts verified against sources at the cited commits via gh api + grep -F. Three quotations attributed to primary sources are not in them: (1) l.228 Babysit \"never merges, even with everything green\": absent from all 31 fetched pstack files; source says \"Babysitting never authorizes merging.\" (2) l.226/622 Autopilot-stack \"without the merge\": source says \"Run the Autopilot-full playbook, but do not merge.\" (3) l.271 verify-atlas \"From an isolated checkout, every command takes `--checkout`...\": source says \"**Isolated checkout:** every command takes `--checkout`...\". Lesser: l.80 gh search code matcha returns 29 hits (all matchAll), not nothing; l.385 refs/notes/critic is in karakuri/share/agents.md, not agent-critic.nix/critic-codex.md; l.379/542 fixco CI list omits the Rust/Postgres/RLS jobs; l.508 compact-lock-updates overstated as a direct cause. Spoken talk quotes unverified (captions HTTP 429). Full assay check at head: 17 checks passed (1 skipped), EXIT=0."
+    },
+    {
+      "name": "Resume",
+      "result": "pass",
+      "evidence": "Single self-contained findings doc (git diff --stat 28fb5e8 HEAD: 1 file, 686 insertions) quoting request and correction and listing source commits; remaining steps (quote fixes, open PR) follow from request + diff."
+    },
+    {
+      "name": "Verbatim",
+      "result": "pass",
+      "evidence": "Brief 1's tweet.md matches the brief's verbatim message and tweet (diff: SAME_TWEET, SAME_MSG); Brief 2 carries the correction verbatim; Brief 3 relies on no p3rkins text; doc's two p3rkins quotes found verbatim in the brief (q1 verbatim, q2 verbatim)."
+    },
+    {
+      "name": "Differential",
+      "result": "pass",
+      "evidence": "Throwaway repo (git init in mktemp -d, git fetch worktree HEAD, ASSAY_HITS_LOG unset, GIT_CONFIG_GLOBAL=/dev/null). assay check --fast --base 28fb5e8 at base twice and at FETCH_HEAD: exit 0 all three, stdout identical after timing normalisation, stderr identical after devenv progress filtering (14 passed, 1 skipped). assay check findings: exit 0, identical, three runs. bats and nix-flake-check read nothing under docs/ (grep), and pass at head in the full run."
+    }
+  ]
+}
