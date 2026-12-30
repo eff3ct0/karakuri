@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "base": "28fb5e8bc86d368bc76cd3a9e92c737d1e4f6672",
+  "head": "6f35a24dca41e16f105a31dab5184e3caaa4a049",
+  "recheck": true,
+  "author": {
+    "vendor": "unknown",
+    "model": "unknown"
+  },
+  "critic": {
+    "vendor": "anthropic",
+    "model": "claude-opus-5-6"
+  },
+  "checks": [
+    {
+      "name": "Done",
+      "result": "pass",
+      "evidence": "All three misquotations fixed: each new quote matches babysit.md, autopilot-stack.md and verify-atlas SKILL.md at the cited commits (grep -F, 1 match each); the old wording is gone. Three of the four lesser inaccuracies are fixed; line 80 still says the matcha search finds only matchAll( calls, but 2 of its 29 hits are matchAlt."
+    },
+    {
+      "name": "Resume",
+      "result": "pass",
+      "evidence": "One pushed commit on one file, worktree clean; what is left is opening the PR."
+    },
+    {
+      "name": "Verbatim",
+      "result": "pass",
+      "evidence": "Replaced quotations match their sources; the brief's diff equals git diff 43c3a75 6f35a24. Brief 4 is given only in part, so its full text was not checked."
+    },
+    {
+      "name": "Differential",
+      "result": "pass",
+      "evidence": "43c3a75 vs 6f35a24: assay check --fast exit 0 at both, findings ok at both, all 11 bats files ok at both. nix-flake-check passed at 43c3a75; at 6f35a24 modules built and every step of tests passed in its own environment, but the sandboxed tests build (over 15 minutes) was not finished. The check derivations are identical but for store hashes, and only the research document differs."
+    }
+  ]
+}
