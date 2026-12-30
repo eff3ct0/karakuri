@@ -28,7 +28,9 @@ KARAKURI_HANDOFF_WATCH=5 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1)
 for v in BASH_ENV BASH_XTRACEFD $(compgen -e | grep '^KCOV_' || true); do
 	[[ -z ${!v:-} ]] || E+=("$v=${!v}")
 done
+fake_claude=
 stop() {
+	[[ -z $fake_claude ]] || kill "$fake_claude" 2>/dev/null || true
 	"${E[@]}" "$core" server stop --json >/dev/null 2>&1 || true
 	case "${T:?}" in
 	/tmp/* | "${TMPDIR:-/tmp}"/*) rm -rf "${T:?}" ;;
@@ -314,14 +316,23 @@ check "the caller lives on, its labels as they were" test "$(labels "$own")" = \
 check "its tab stays" test "$(shows tbA)" = "[\"$own\"]"
 
 echo "=== an own tab no tab shows, without bypass, with --name, its Claude started with --model"
-# A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>.
-bash -c 'sleep 600; :' claude --model test-model &
+# A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>. Its argv
+# is what handoff reads; it ends its sleep when it is ended, and holds none of bats's descriptors, so that nothing it
+# starts outlives the test.
+SLEEP_PID_FILE="$T/fake-claude-sleep" bash -c 'trap "kill \$! 2>/dev/null; exit" TERM
+sleep 600 &
+echo "$!" >"$SLEEP_PID_FILE"
+wait' claude --model test-model >/dev/null 2>&1 </dev/null &
 fake_claude=$!
 read -r -a stat <<<"$(sed 's/.*) //' "/proc/$fake_claude/stat")"
 hc label "$loose" "karakuri.claude.proc=$(cat /proc/sys/kernel/random/boot_id)/$fake_claude/${stat[19]}" >/dev/null
 out=$(from "$loose" "$T/plain/" --name "fresh start" "$T/summary.md")
 kill "$fake_claude" 2>/dev/null || true
+wait "$fake_claude" 2>/dev/null || true
+fake_claude=
 echo "$out"
+check "the stand-in for the caller's Claude leaves no sleep behind" \
+	bash -c '! kill -0 "$(cat "$1")" 2>/dev/null' _ "$T/fake-claude-sleep"
 new2=$(tab_terminal "fresh start")
 check "a new tab, named as given" test -n "$new2"
 check "last in the caller's space" test "$(tabs_of spA | tail -n 1)" = "$(label "$new2" herdr.tab)=fresh start"
