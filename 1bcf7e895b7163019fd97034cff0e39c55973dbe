@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "61144bb",
+  "head": "1bcf7e895b7163019fd97034cff0e39c55973dbe",
+  "recheck": false,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-5" },
+  "checks": [
+    { "name": "Done", "result": "fail", "evidence": "Issue's criteria met: head `nix develop -c bats test/handoff.bats` exit 0 in 47 s and 48 s, no own `sleep 600` left; base 601 s; mutation without the trap makes the new check FAIL and bats hang; #12 expectation fixed (matches libexec/fanout.sh:266), own commit, named in PR body; `devenv shell -- assay check` exit 0, 17 passed (1 skipped), bats 9/9 new lines covered. Fails on a false claim: comment test/handoff.sh:319-321 and the PR body say `>/dev/null 2>&1 </dev/null` makes the stand-in hold none of bats's descriptors, but /proc/<leftover sleep>/fd shows fd 3 -> bats pipe, fd 4 -> bats 1.out, fd 10 -> agent-slots lock still inherited (bats hung in the mutation despite the redirect). Fix the comment/PR text or close those fds. Minor: the new check passes vacuously if the pid file was never written." },
+    { "name": "Resume", "result": "pass", "evidence": "One-file diff (test/handoff.sh), two commits with explanatory messages, PR body; no task document needed or left." },
+    { "name": "Verbatim", "result": "pass", "evidence": "No briefs to other agents; argv `claude --model test-model` kept; correction's 'separate fix ... with its own commit' met by PR section and commit 1bcf7e8." },
+    { "name": "Differential", "result": "pass", "evidence": "`nix develop -c bats test/handoff.bats` in throwaway repos: base exit 1 / 601 s / one FAIL (the #12 expectation), stderr empty; head exit 0 / 47 s, 48 s, stderr empty. Per-check diff base vs head-minus-trap: only the new check, a scratch commit hash, and the requested fix differ." }
+  ]
+}
