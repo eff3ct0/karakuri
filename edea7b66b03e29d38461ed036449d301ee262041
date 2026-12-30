@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "base": "61144bb743446d6be07b230e274acec71fef35ef",
+  "head": "edea7b66b03e29d38461ed036449d301ee262041",
+  "recheck": true,
+  "author": { "vendor": "unknown", "model": "unknown" },
+  "critic": { "vendor": "anthropic", "model": "claude-opus-5-6" },
+  "checks": [
+    { "name": "Done", "result": "fail", "evidence": "Not fixed, kept open by the author: 'The check workflow passes on the PR' is still unmet. gh pr checks 19: check pending (run 52858247369 on edea7b6, install step succeeded, devenv test in progress; not awaited, the previous run took 40m49s). The head's tree equals that of 428bd44 (7d0ebb89), whose run 52851784096 failed. Locally at edea7b6, nix develop -c bats test/handoff.bats: 'not ok 1 karakuri handoff against a scratch herdr-core', exit 1. The cause is outside the change: main's run 52780496749 at 61144bb has the same 2 of 17 failures. With origin/agent/handoff-test-sleep (karakuri#17, f07b951) merged into this head, the same command gives 'ok 1', exit 0; the full devenv test was not run on that merge. The fix broke nothing: edea7b6 is an empty commit (git diff --stat 428bd44 HEAD prints nothing), and its message and the PR body match the logs." },
+    { "name": "Resume", "result": "not applicable", "evidence": "Recheck: passed at 428bd44, and the head has the same tree." },
+    { "name": "Verbatim", "result": "not applicable", "evidence": "Recheck: passed at 428bd44, the head has the same tree, and the brief says no agents other than critics were briefed." },
+    { "name": "Differential", "result": "not applicable", "evidence": "Recheck: passed at 428bd44. The fix is an empty commit with the same tree, so there is no difference to compare." }
+  ]
+}
