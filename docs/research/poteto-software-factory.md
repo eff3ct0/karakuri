@@ -1,16 +1,30 @@
 # What poteto's "software factory" would add to ours
 
-Research done on 2026-12-30 for p3rkins, who asked, after seeing a tweet and a YouTube video:
+Research done on 2026-12-30 for p3rkins. The first request, after a tweet and a YouTube video:
 
 > no se si puedes hacer delegar una investigacion profunda y ver que cosas aportarian valor a nuestra factoria de
 > software agentica
 
-The question: which parts of Lauren Tan's (@poteto) setup would add value to eff3ct's agentic software factory on
-hefesto (karakuri on herdr, assay, grove, nixos-config), and which parts it already covers.
+The correction after the first version of this document:
 
-**Method.** Primary sources only: the repos' READMEs, skills and code, read through `gh api` at the commits named
-below, and the talk's own video and transcript. The tweet is a secondary write-up. It was checked against those
-sources claim by claim (section 1.1). This is a findings document. It changes no code.
+> abre un PR con la investigación cuando pase el crítico, no te quedes solo en fixco sino intenta generalizar la
+> funcionalidad para poder empaquetarlo en todo nuestros mecanismo y que sirva para otros proyectos futuros, revisa
+> las fuentes originales para indagar aun mas
+
+So the question is: which parts of Lauren Tan's (@poteto) setup would add value to eff3ct's agentic software factory
+on hefesto (karakuri on herdr, assay, grove, nixos-config), and which parts it already covers. Each valuable idea is
+turned into a capability of one of our own mechanisms, so that every current and future project gets it. fixco is the
+first adopter and the worked example, not the scope.
+
+**Method.** Primary sources only, followed back to the source that owns each claim:
+
+- the repos' READMEs, skills, playbooks and code, read through `gh api` at the commits below;
+- the talk's video, its English captions, and the event's transcript page with slide text;
+- Bombadil's manual and the agent skills its CLI bundles;
+- Playwright's docs on video, traces, ARIA snapshots, its agent CLI and its test agents.
+
+The tweet is a secondary write-up, checked claim by claim in 1.1. This is a findings document: it changes no code.
+Opening the pull request is the author's job once the critic passes.
 
 | Source                                                                                    | Commit read                                           |
 | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -23,8 +37,8 @@ sources claim by claim (section 1.1). This is a findings document. It changes no
 | [microsoft/playwright](https://github.com/microsoft/playwright) (release v1.66.1)         | `0b42939eb4c6c2a6920eebefa130c29e52f411a2`            |
 | Ours: karakuri, assay, grove, nixos-config, fixco                                         | `28fb5e8`, `7f05a4e`, `138281f`, `b32d12e`, `b19420a` |
 
-Below, `PSTACK` stands for
-`https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack`.
+Links into pstack below use `PSTACK` for
+`https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack`, written out in each link.
 
 ## 1. What poteto's setup actually is
 
@@ -33,7 +47,7 @@ Below, `PSTACK` stands for
 **The YouTube video p3rkins linked is not poteto's.**
 [Qphq64YoMC8](https://www.youtube.com/watch?v=Qphq64YoMC8) is "Construí una Software Factory y esto es lo que hace de
 verdad" by the channel BettaTech (uploaded 2026-12-20, 21:54). Its title, description and Spanish auto-captions were
-fetched with `yt-dlp`. The presenter built a proof of concept for his own academy, with these parts:
+fetched with `yt-dlp`. The presenter built a proof of concept for his own academy:
 
 - Signals from Linear's backlog and PostHog errors, normalised into one `signal` type.
 - An agent triages each signal into a Linear ticket labelled `fábrica`, and a human accepts or cancels it.
@@ -46,382 +60,618 @@ factory needs a team able to maintain it and very high engineering standards, so
 todos". The video's description links the real primary source:
 
 **The talk.** "All Code Is Slop (Except Mine) — Lauren Tan, SpaceXSI", AI Engineer channel, uploaded 2026-11-14
-([O_zcc6Xl12g](https://www.youtube.com/watch?v=O_zcc6Xl12g)). Its English captions and the event's transcript page
-with slide descriptions
-([ai.engineer](https://ai.engineer/talks/O_zcc6Xl12g-all-code-is-slop-except-mine)) were read. poteto works on Grok
-Bot at SpaceX SI (00:00). Grok Bot is an Electron agent client (13:30–15:00) and an "outer loop" with connectors,
-routines and Cursor cloud agents and Projects (16:00).
+([O_zcc6Xl12g](https://www.youtube.com/watch?v=O_zcc6Xl12g)). Its English captions and the event's transcript page,
+with slide text and an editorial summary
+([ai.engineer](https://ai.engineer/talks/O_zcc6Xl12g-all-code-is-slop-except-mine)), were read. poteto works on Grok
+Bot at SpaceX SI (00:00). Grok Bot is an Electron agent client (13:30–15:00) and a shared team bot, the "outer loop"
+(16:06).
 
 Claim by claim:
 
-| Tweet claim                                                                                           | What the primary source says                                                                                                                                                                                                              | Verdict                                                                                  |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Team PRs/month 809 → 10,926, June to October                                                          | Slide at 13:30: 809, 1,784, 4,203, 5,648, 10,926 (June–Oct). Spoken: "11,000 pull requests".                                                                                                                                              | Verified                                                                                 |
-| Contributors 15 → 227                                                                                 | Slide at 13:52: 15, 48, 95, 163, 227 (June–Oct). Spoken: "about 227 people" in October.                                                                                                                                                   | Verified                                                                                 |
-| poteto's PRs 685 → 3,127                                                                              | Slide at 0:47: monthly bars 68, 254, 352, 685, 1,113, 2,401, 2,732, 3,127 (March–Oct), so June 685, October 3,127. Spoken: "3,000 pull requests".                                                                                         | Verified                                                                                 |
-| Revert rate 1/200                                                                                     | Spoken at 14:01: reverts "steady at about half a percent", relative to volume.                                                                                                                                                            | Verified (team-wide, not hers alone)                                                     |
-| Lint rules 7 → 167                                                                                    | Slide at 9:28: a staircase 7, 17, 38, 90, 139, 149, 157, 167 (July to Nov 1), footer "lint against it or categorically eliminate the problem".                                                                                            | Roughly: counts corrections encoded as lint rules **or** redesigns, not lint rules alone |
-| Comments 65,824 → 1,227                                                                               | Slide at 8:18: 65,824 on July 31, 1,227 at the talk. "ban 99% of comments".                                                                                                                                                               | Verified                                                                                 |
-| 183 timers in 5 weeks                                                                                 | Slide at 7:27: fix on Sep 9, copied to a shared module Oct 3, 183 timers by Oct 17. This happened at Cursor.                                                                                                                              | Verified (about 5.5 weeks)                                                               |
-| "Matcha", the manager bot that only assigns work                                                      | Not in the talk, the slides, pstack, or noodle (`gh search code` for `matcha` finds nothing).                                                                                                                                             | **Unverified**                                                                           |
-| A 5-stage board (plan → dev → verifying → your decision → merged)                                     | Not found in any source read.                                                                                                                                                                                                             | **Unverified**                                                                           |
-| "7 steps", "7 open-source repos"                                                                      | The talk has no 7 steps. It never names noodle, how, brainmaxxing or Playwright. Bombadil and pstack are named. Playwright and Bombadil are not poteto's.                                                                                 | The tweeter's framing                                                                    |
-| pstack has 60 skills, `/poteto-mode` has 22 playbooks                                                 | `pstack/skills/` holds 60 skills (36, plus 24 `principle-*`). `poteto-mode/playbooks/` holds 22.                                                                                                                                          | Verified                                                                                 |
-| `/setup-pstack` "picks the model and sets the budget"                                                 | Writes a per-role model rule with a reasoning budget (large/medium/small) ([`PSTACK/skills/setup-pstack/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/setup-pstack/SKILL.md)). | Verified. It sets reasoning effort, not a money budget                                   |
-| Overnight prompt "land the stack even if ci flakes"                                                   | It is an example prompt in the pstack README. It routes to the Shipping playbook, which says "Green CI and an approving bot review are not verdicts" and lands only PRs with an independent `PASS` (see 1.3).                             | Quoted correctly, but "merge even if CI fails" misreads it                               |
-| Three hard conditions (login and payments wait for you, one bug one PR, no screen recording no merge) | Not found as such. `poteto-mode` pauses only for "force-push to shared branches, deploys, data deletion, customer messages".                                                                                                              | **Unverified**                                                                           |
-| "Grok Bot team"                                                                                       | Real: poteto's team at SpaceX SI (talk 0:00, slides).                                                                                                                                                                                     | Verified                                                                                 |
+| Tweet claim                                                                                           | What the primary source says                                                                                                                                                                                                                                                                                                                                           | Verdict                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Team PRs/month 809 → 10,926, June to October                                                          | Slide at 13:30: 809, 1,784, 4,203, 5,648, 10,926 (June–Oct). Spoken: "11,000 pull requests".                                                                                                                                                                                                                                                                           | Verified                                                                                         |
+| Contributors 15 → 227                                                                                 | Slide at 13:52: 15, 48, 95, 163, 227 (June–Oct). Spoken: "about 227 people" in October.                                                                                                                                                                                                                                                                                | Verified                                                                                         |
+| poteto's PRs 685 → 3,127                                                                              | Slide at 0:47: monthly bars 68, 254, 352, 685, 1,113, 2,401, 2,732, 3,127 (March–Oct), so June 685, October 3,127. Spoken: "3,000 pull requests".                                                                                                                                                                                                                      | Verified                                                                                         |
+| Revert rate 1/200                                                                                     | Spoken at 14:01: reverts "steady at about half a percent", relative to volume. The event's summary adds that this "measures reversions. A bug fixed in a subsequent PR would escape that count."                                                                                                                                                                       | Verified, team-wide. It undercounts bugs                                                         |
+| Lint rules 7 → 167                                                                                    | Slide at 9:28: a staircase 7, 17, 38, 90, 139, 149, 157, 167 (July to Nov 1), footer "lint against it or categorically eliminate the problem".                                                                                                                                                                                                                         | Roughly: it counts corrections encoded as lint rules **or** redesigns                            |
+| Comments 65,824 → 1,227                                                                               | Slide at 8:18: 65,824 on July 31, 1,227 at the talk. "ban 99% of comments".                                                                                                                                                                                                                                                                                            | Verified                                                                                         |
+| 183 timers in 5 weeks                                                                                 | Slide at 7:27: fix on Sep 9, copied to a shared module Oct 3, 183 timers by Oct 17. This happened at Cursor.                                                                                                                                                                                                                                                           | Verified (about 5.5 weeks)                                                                       |
+| "Matcha", the manager bot that only assigns work                                                      | Not in the talk, the slides, pstack, or noodle (`gh search code` for `matcha` finds nothing).                                                                                                                                                                                                                                                                          | **Unverified**                                                                                   |
+| A 5-stage board (plan → dev → verifying → your decision → merged)                                     | Not found in any source read.                                                                                                                                                                                                                                                                                                                                          | **Unverified**                                                                                   |
+| "7 steps", "7 open-source repos"                                                                      | The talk has no 7 steps. It names pstack, `/create-verification-skill`, `/create-formal-verification-skill`, `/statechart` and Bombadil, never noodle, how, brainmaxxing or Playwright. Playwright and Bombadil are not poteto's.                                                                                                                                      | The tweeter's framing                                                                            |
+| pstack has 60 skills, `/poteto-mode` has 22 playbooks                                                 | `pstack/skills/` holds 60 skills (36, plus 24 `principle-*`). `poteto-mode/playbooks/` holds 22.                                                                                                                                                                                                                                                                       | Verified                                                                                         |
+| `/setup-pstack` "picks the model and sets the budget"                                                 | Writes a per-role model rule with a reasoning budget (large/medium/small) ([`setup-pstack/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/setup-pstack/SKILL.md)).                                                                                                                                            | Verified. It sets reasoning effort, not money                                                    |
+| Overnight prompt "land the stack even if ci flakes"                                                   | An example prompt in the pstack README. Babysit says "Flake earns one fresh build" ([`babysit.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/babysit.md)). Shipping lands only PRs with an independent `PASS`: "Green CI and an approving bot review are not verdicts".                      | Quoted correctly. "Merge even if CI fails" misreads it: a flake gets one rerun                   |
+| Three hard conditions (login and payments wait for you, one bug one PR, no screen recording no merge) | Nearest sources: Babysit "escalate billing, data, auth, and security"; `bugbot-triage.md` sends "security/privacy/data-related" findings to `ask`; `poteto-mode` always pauses for "force-push to shared branches, deploys, data deletion, customer messages"; Autopilot's live lane must pass before a verdict is clean. None states the three conditions as written. | **Partly sourced**: the auth/billing escalation exists, the other two are the tweeter's phrasing |
+| "Grok Bot team"                                                                                       | Real: poteto's team at SpaceX SI (talk 0:00, slides).                                                                                                                                                                                                                                                                                                                  | Verified                                                                                         |
 
-### 1.2 The talk: the trust pyramid ([O_zcc6Xl12g](https://www.youtube.com/watch?v=O_zcc6Xl12g))
+### 1.2 The talk: trust first, then a factory
 
-The talk's argument is about trust, not throughput:
+From the captions and the slide text on the event page
+([O_zcc6Xl12g](https://www.youtube.com/watch?v=O_zcc6Xl12g),
+[transcript page](https://ai.engineer/talks/O_zcc6Xl12g-all-code-is-slop-except-mine)):
 
-- **An inverted pyramid of where to spend effort** (2:03). Most at the top: code and architecture, then lint rules,
-  types, compilers and tests ("deterministic"). Then runtime and formal verification. Least: prose (rules, skills,
-  AGENTS.md).
-- **Code is the agent's biggest input, and agents copy it** (3:00–4:24). "Whenever you're correcting your agent,
-  think about how you can make that a deterministic check instead of adding another line to your rules or your
-  agents.md". Workarounds spread "like weeds".
-- **Dune**, their Electron framework (5:00). `useEffect` is banned in product code. Renderer/main imports are banned
-  by directory and a dependency-graph analyser.
+- **The loop to escape** (slides at 1:31 and 1:50). In the "low trust" loop, "agent writes slop code, human verifies
+  it, issues found" ("most people get stuck here"). In the "high trust" loop, "agent verifies it" ("you want to be
+  here").
+- **The inverted pyramid** (2:03). Most effort goes to code and architecture, then to lint rules, types, compilers,
+  tests and CI ("deterministic"). Then runtime and formal verification. Least goes to prose (rules, skills,
+  AGENTS.md). Human review sits at the tip, where cost is highest.
+- **Code is memory** (2:57–4:24). "Whenever you're correcting your agent, think about how you can make that a
+  deterministic check instead of adding another line to your rules or your agents.md". "Each copy makes the next copy
+  more likely."
+- **Dune**, their Electron framework (5:00). `useEffect` is banned in product code and allowed in selected framework
+  APIs. Renderer and main code sit in two named top-level directories, and a dependency-graph analyser and lint rules
+  forbid imports between them, "even for types".
 - **Comments are liabilities** (8:18). Agents write comments to justify workarounds. Comments cannot be enforced, so
-  lint messages tell the agent to fix the root cause instead.
-- **Verification is "the most important step"** (9:38). Review has "shrunk into looking at verification artifacts":
+  guidance moves into lint diagnostics that name the root-cause fix.
+- **Verification is "the most important step"** (9:38). Review "shrunk into looking at verification artifacts":
   videos, screenshots, diagrams, formal verification.
-  - Runtime verification skills with a **feature map**, "a site map of all of the features … from the user's point of
-    view", plus custom CLIs that agents reuse (10:02).
-  - TLA+ for notifications across devices, Lean for their virtualisation library (10:50).
-  - Bombadil for property-based UI testing (11:30).
-  - Most of her tokens go to verification. She quotes Cindy Sridharan's figure of 70% (11:51).
-- **Results** (13:32): the numbers in 1.1, plus daily stable releases and a faster client.
-- **Order of work** (15:11): "before you jump into building out a software factory … whenever you correct your agent,
-  try and do it by improving your codebase first … make sure that your verification story is really strong … if your
-  inner coding loop produces slop, then automating that loop just produces more slop".
-- **Auto-merge** (16:01): when Grok Bot cuts a release, it starts a Cursor project that fuzzes the build, opens fix
-  PRs "and it's going to auto merge it". She justifies this by "our codebase is good enough that pull requests tend to
+  - Runtime verification (slide at 10:36): "feature map: what features exist, how users reach it, what proves it
+    works", plus a CLI (`app aria-click --accessible-name "Settings"`, `app snapshot`, `app screenshot proof.png`):
+    "drive the real app", "agent checks its own work". The CLI "is also testable" and "cuts down on token usage".
+  - Formal verification (10:56): TLA+ to "model state machines and check that all states are correctly handled",
+    Lean to "check implementation for bugs". "Certainly not a silver bullet."
+  - Bombadil for property-based UI tests, which "caught a few UI bugs" (11:30).
+- **Where the tokens go** (11:51–12:29). Cindy Sridharan's figures are 70% of daily tokens on verifying patches and
+  20–30% on writing them. Her chart lists the techniques she needs "to trust agent generated code", among them unit,
+  property-based, fuzz, mutation, contract, smoke, UI and acceptance tests before production, then canarying,
+  feature flags and exception tracking at release.
+- **Results** (13:32): the numbers in 1.1, daily stable releases, and a client that got faster on startup and typing.
+  Window resizing (3.0 → 6.9 ms) and idle memory (488 → 545 MiB) got worse (slide at 14:35).
+- **"Don't automate a bad loop"** (slide at 16:00): low trust, then high trust "after the poteto pyramid", then
+  "factory": "trust enables scale", "automated trigger", "improve your loop before automating!"
+- **The outer loop** (slide at 16:06): "feedback on X, linear ticket created, new slack msg, cron/schedule,
+  datadog/sentry alert" go to a "shared Team Bot", which starts the inner loop.
+- **Auto-merge** (16:01). When Grok Bot cuts a release, a Cursor project fuzzes the build like a user, opens fix PRs
+  "and it's going to auto merge it". She justifies it with "our codebase is good enough that pull requests tend to
   just be good by default".
 
 ### 1.3 pstack ([cursor/plugins `pstack/`](https://github.com/cursor/plugins/tree/af458a9b16b38f5777f6961c27cd628910380dfa/pstack))
 
-An MIT plugin by Lauren Tan for Cursor, also installable in Claude Code (`/plugin install pstack@cursor-plugins`).
-Third-party marketplaces have auto-update off by default
-([`PSTACK/README.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/README.md)).
-Claude Code gets a generated copy with an adapter that maps Cursor names
-([`PSTACK/docs/harness/claude-code.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/docs/harness/claude-code.md)).
-The parts that matter here:
+An MIT plugin by Lauren Tan for Cursor. It also installs in Claude Code (`/plugin install pstack@cursor-plugins`), with
+auto-update off for third-party marketplaces
+([README](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/README.md)), and
+through a generated copy with an adapter that maps Cursor names
+([`docs/harness/claude-code.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/docs/harness/claude-code.md)).
+The skill files themselves, not only the README, say this:
 
-- **`/poteto-mode`**
-  ([`skills/poteto-mode/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/SKILL.md)).
-  - It matches a task to one of 22 playbooks and copies the steps into a todo list.
-  - It runs other skills as steps need them, and names the principles that shaped each decision.
-  - Autonomy: reversible work and "external actions (team chat, ticket updates, kicking off evals)" proceed without
-    asking. It "always pause[s] for irreversible writes: force-push to shared branches, deploys, data deletion,
-    customer messages". "going to bed" is a session override that means keep going.
-  - Models: code and judgment default to Opus 5.5 xhigh. Review panels are Fable 5.2, Opus 5.5 and Gemini 4 Neon, and
-    "a second opinion is the same prompt on another vendor's model". Fix rounds and retries go to fresh subagents.
-- **`worker.md`**
-  ([link](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/worker.md)).
-  Every spawned agent's kickoff starts with "Read <path>/worker.md". It says "The bar in your kickoff is the whole bar.
-  Add no check, gate, sign-off or review round above it" and "Never call a tool that shows a person a question". It
-  also fixes a PR body shape.
-- **Verification and landing**
-  ([guide ch. 6](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/docs/guide/06-verify-and-ship.md)).
-  - [`/create-verification-skill`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/create-verification-skill/SKILL.md)
-    interviews the repo and writes `verify-<app>/`. It has Launch, Doctor, Drive, Evidence, Cleanup and Helpers
-    sections, and a `features/` map with four H2s per feature. It must prove itself once end to end, and the evidence
-    must survive cleanup.
-  - `/maintain-verification-skill` runs daily. It ends `clean`, `changed` (one PR, confined to the skill) or
-    `blocked`, and never edits product code.
-  - `/create-formal-verification-skill` picks TLA+, a code verifier or a proof. It shows the property failing on a
-    broken variant.
-  - `/statechart` draws a TLA+ model or a Lean proof as Mermaid for non-engineers.
-- **Shipping**
-  ([`playbooks/shipping.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/shipping.md)).
-  - One fresh verifier per PR runs the change "the way a user would" and posts `PASS`, `PASS+NOTES` or `FAIL`. "Only
-    a verdict from an agent that did not write the code counts".
+**Routing and autonomy**
+([`poteto-mode/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/SKILL.md)).
+
+- It matches a task to one of 22 playbooks and copies the steps into a todo list. It names the principles that shaped
+  each decision.
+- Reversible work and "external actions (team chat, ticket updates, kicking off evals)" proceed without asking. It
+  "always pause[s] for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages".
+- "A second opinion is the same prompt on another vendor's model". Fix rounds and retries go to fresh subagents.
+- Every spawned agent's kickoff starts with "Read <path>/worker.md"
+  ([`worker.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/worker.md)).
+  That file says "The bar in your kickoff is the whole bar. Add no check, gate, sign-off or review round above it" and
+  "Never call a tool that shows a person a question".
+
+**Build playbooks.**
+
+- Bug fix: "Every shipped line traces to runtime evidence". Reproduce it yourself "on the matching surface via the
+  control skill". "Stage the commits so the failing repro lands before the fix". The reply pastes "failing-then-passing
+  repro output verbatim"
+  ([`bug-fix.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/bug-fix.md)).
+- Feature: "Verify on the matching surface. 'Inconclusive' or wrong-surface is not a pass"
+  ([`feature.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/feature.md)).
+- Visual parity: "No baseline, no parity claim". "No harness modifications, no baseline tampering". Verified "by image
+  diff, not by eye"
+  ([`visual-parity.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/visual-parity.md)).
+- Autonomous run: a checkable exit predicate first, then "never relax the predicate to declare victory"
+  ([`autonomous-run.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/autonomous-run.md)).
+- Opening a PR: the body has `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`
+  ([`opening-a-pr.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/opening-a-pr.md)).
+
+**Verification skills.**
+
+- [`create-verification-skill`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/create-verification-skill/SKILL.md)
+  "interview[s] the repo, not the user":
+  - It asks about surface, run, drive, observe and isolate. The driver is chosen "existing harnesses first", then
+    "browser/CDP for web and Electron, a tmux/PTY harness for CLI/TUI, plain HTTP for services".
+  - It writes `verify-<app>/` with Launch, Doctor, Drive, Evidence, Cleanup and Helpers sections.
+  - Proof standards: "exercise the real user path, not internal setters or test-only endpoints"; "verify side
+    effects"; "mocks only where a production boundary already isolates the external system".
+  - Cleanup: "kill what you started", and proof artifacts survive the teardown.
+  - It must run once end to end before handover, because "a generated skill that was never executed is a draft".
+- The feature map contract
+  ([example README](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/create-verification-skill/references/feature-map-example/README.md),
+  [`create-note.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/create-verification-skill/references/feature-map-example/create-note.md)):
+  - A README with baseline preconditions, driving conventions ("prefer ARIA roles and accessible names") and proof
+    rules: "Do not report a skipped entry point as verified through a different path."
+  - One file per feature with exactly four H2s: `Sub-features` (short IDs), `How to get to it (user POV)`,
+    `Driving it with <harness>` (each action paired with an exact command and observable result), and `Gotchas`.
+- [`maintain-verification-skill`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/maintain-verification-skill/SKILL.md):
+  - One read-only source reader per feature, then one live pass over every feature.
+  - Three invariants for the live pass: doctor before driving and after any surprise, evidence survives every cleanup,
+    and nothing a drive started outlives it.
+  - It ends `clean`, `changed` (one PR, confined to the skill's directory) or `blocked`. A broken app behaviour is "a
+    product regression (report it, don't paper over it in docs)".
+- [`create-formal-verification-skill`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/create-formal-verification-skill/SKILL.md):
+  "Able to fail. A check that you have never seen fail proves nothing". It records "which files and functions each
+  check covers, and the commit at which you last confirmed that the verification describes them", so drift is visible.
+
+**The control-adapter contract**
+([`automations/benny/.../control-adapter.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/automations/benny/skills/reproduce-and-fix-issues/references/control-adapter.md)).
+benny's repro automation does not know any app. It requires one adapter per app with these capabilities:
+
+- bring up (with stable app markers, telling the target from "a similar window, shell, or production instance");
+- drive UI with real user actions only ("Do not set internal state … to create the symptom");
+- drive mapped features and states, including reset for "a second independent repro attempt";
+- read-only inspect, screenshot, recording "around the full repro path", and cleanup that "must not delete user work".
+
+The adapter must "fail closed", report its capabilities first, "bound retries", keep "secrets out of logs and
+artifacts" and "captures outside the repository". A nine-step setup check runs before the automation is enabled. The
+repro rules add: "The exact discriminating symptom must appear twice through real UI interaction" and "No confirmed repro
+means no authored fix"
+([`reproduce-and-fix-issues/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/automations/benny/skills/reproduce-and-fix-issues/SKILL.md)).
+
+**Landing.**
+
+- Shipping
+  ([`shipping.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/shipping.md)):
+  - One fresh verifier per PR runs the change "the way a user would", parent against head, and posts `PASS`,
+    `PASS+NOTES` or `FAIL`. "Only a verdict from an agent that did not write the code counts".
   - It lands only the contiguous verified run from the bottom of a stack.
-  - It compares `git patch-id` at the verdict's SHA with the current head before trusting an older verdict, because "a
-    chain rebase moves every PR above it to a new SHA without failing any check".
-- **Autopilot**
-  ([`autopilot-full.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/autopilot-full.md),
-  [`autopilot-stack.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/autopilot-stack.md)).
-  - One owner agent per PR, and a swarm of fresh verifiers at the code-ready head.
-  - A rebase or minor fix gets one verifier. "Green CI alone never authorizes a merge".
-  - Gates that are loosened need a countersign. "Never give or bypass an approval the forge enforces".
-  - An hourly `/loop` audits stuck agents by their side effects.
-  - Autopilot-stack is the same thing "without the merge": the operator lands it.
-- **Babysit** ([`babysit.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/babysit.md)).
-  It drives a PR to merge-ready, through conflicts, then threads, then CI. It "never merges, even with everything
-  green".
-- **Overnight**
-  ([guide ch. 7](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/docs/guide/07-overnight.md)).
-  - "Earn the trust before the loop": four preconditions.
-  - A contract with a goal, a checkable finish condition, permissions and an escape hatch. "a duration is not a finish
-    condition".
-  - `/show-me-your-work` keeps a `decisions.tsv` trail. A reviewer from another model family reads it in the morning.
-  - `/ketchup` lists the decisions waiting on you.
-  - Cursor Projects give "one coordinator agent", which "doesn't write code", with subagents in the cloud.
-- **Lessons into structure.**
-  - [`/correct`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/correct/SKILL.md)
-    mines commits, reverts and review comments for mistake classes ("A class counts once it has happened twice").
-    It fixes each class at the highest level (architecture, types, lint, test, docs last), and proves each check
-    fails on a real past mistake. It keeps a rule → enforcer table.
-  - `/no-prose` deletes agent-facing prose that fails a blinded ablation.
-  - `/no-comments` hands the comments to a read-only reviewer, "Comment Sicko".
-  - `/reflect` turns a session into skill edits after approval.
-- **Automations.** The dormant "benny" pack triages Slack reports, then reproduces and fixes confirmed bugs. "Every
-  stage can stop the line" and "every stage hands over evidence"
-  ([guide ch. 7](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/docs/guide/07-overnight.md#let-loops-start-themselves)).
-  It needs Cursor automations, so it is Cursor-only.
-- **`/make-bot-ui`**
-  ([link](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/make-bot-ui/SKILL.md)).
-  It builds a local page whose buttons POST to a Grok Bot webhook routine (`api2.cursor.sh`). It binds to
-  `0.0.0.0` and puts the page on Tailscale, installing it with `curl … | sudo sh` when it is missing.
-- **Not shipped in pstack**: `control-ui`, `control-cli` and `/deslop`, which live in `cursor-team-kit`. Several steps
-  need Cursor-only features (Bugbot, automations, cloud agents, Projects, `/loop`). In Claude Code they are skipped
-  "with a one-line note".
+  - "A verdict covers a patch". It compares `git patch-id` at the verdict's SHA with the current head, because "a chain
+    rebase moves every PR above it to a new SHA without failing any check".
+- Autopilot-full
+  ([`autopilot-full.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/autopilot-full.md)):
+  - One owner per PR, and a swarm of verifiers at the code-ready head. "The verdict is not clean without the live lane".
+  - "Block a PR only for a problem you can show".
+  - A loosened gate needs a countersign: "the owner is the one who wants green".
+  - Autopilot-stack is the same "without the merge"
+    ([`autopilot-stack.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/autopilot-stack.md)).
+- Babysit "never merges, even with everything green"
+  ([`babysit.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/babysit.md)).
 
-### 1.4 noodle ([poteto/noodle](https://github.com/poteto/noodle))
+**Lessons into structure.**
 
-A Go orchestrator, "skill-based agent orchestration"
-([intro](https://github.com/poteto/noodle/blob/82d2921c52370f23f29086de81ccfb600939c037/docs/introduction.md)).
+- [`/correct`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/correct/SKILL.md)
+  mines "recent commits, reverts, review comments, agent instruction files" for mistake classes ("A class counts once
+  it has happened twice").
+  - It fixes each class at the highest level that works: architecture, types, lint, test, docs last.
+  - It proves "each new check fails on a real past mistake", and keeps a table pairing each rule with what enforces it.
+- [`/no-prose`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/no-prose/SKILL.md)
+  replaces enforceable prose with checks, then drops survivors that fail a blinded ablation.
+- The Eval playbook blinds candidates ("No `eval`, `test`, `judge` … in any directory, file, or prompt the candidate
+  sees")
+  ([`eval.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/poteto-mode/playbooks/eval.md)).
 
-- Skills declare a prose `schedule:`. A scheduler _agent_ reads a JSON snapshot ("mise": backlog, active agents,
-  capacity, history) and writes orders with stages ([scheduling](https://github.com/poteto/noodle/blob/82d2921c52370f23f29086de81ccfb600939c037/docs/concepts/scheduling.md)).
-- Each stage runs in its own git worktree, locally or on Sprites cloud VMs, and its work enters a serialised merge
-  queue to main.
-- Three modes: `auto` (schedule, dispatch and merge with no human), `supervised` (human merges) and `manual`, "a trust
-  dial" ([modes](https://github.com/poteto/noodle/blob/82d2921c52370f23f29086de81ccfb600939c037/docs/concepts/modes.md)).
-- Last commit 2026-03-19. Its examples name `claude-opus-4-6` and `gpt-5.4`. It is dormant next to pstack, which was
-  last changed 2026-12-04.
+**Review helpers.**
+
+- [`/interrogate`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/interrogate/SKILL.md):
+  adversaries on several models try to break a change, and "a finding survives only when a run proves it".
+- [`/blast-radius`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/blast-radius/SKILL.md):
+  a ladder of certainty from "You said so. Worthless on its own" to "You reproduced it in the running app".
+- [`/benchmark-checklist`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/benchmark-checklist/SKILL.md):
+  seven questions before a number is reported, such as "Why not double?" and "Did it even happen?".
+- [`/show-me-your-work`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/show-me-your-work/SKILL.md):
+  a `decisions.tsv` trail with "Evidence is a pointer, not prose".
+- [`/statechart`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/statechart/SKILL.md):
+  draws a TLA+ model or a Lean proof as Mermaid.
+
+**Not shipped in pstack**: `control-ui`, `control-cli` and `/deslop` live in `cursor-team-kit`. Several steps need
+Cursor-only features (Bugbot, automations, cloud agents, Projects, `/loop`). In Claude Code they are skipped "with a
+one-line note". `/make-bot-ui` builds a page that POSTs to a Grok Bot webhook, binds `0.0.0.0` and installs Tailscale
+with `curl … | sudo sh`
+([`make-bot-ui/SKILL.md`](https://github.com/cursor/plugins/blob/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills/make-bot-ui/SKILL.md)).
+
+### 1.4 verification-skill-example ([poteto/verification-skill-example](https://github.com/poteto/verification-skill-example))
+
+A "heavily fictionalized" sample: `verify-atlas/SKILL.md` plus about 30 feature files. Its README calls the repo a
+"Private reference", though it is public. "Driver scripts are intentionally omitted"
+([README](https://github.com/poteto/verification-skill-example/blob/d5abe70d0d8c671672b6cef4069363f26c488feb/README.md)).
+What [`SKILL.md`](https://github.com/poteto/verification-skill-example/blob/d5abe70d0d8c671672b6cef4069363f26c488feb/.cursor/skills/verify-atlas/SKILL.md)
+adds to pstack's generator:
+
+- **Checkout-isolated instances.** "From an isolated checkout, every command takes `--checkout` so the port and
+  user-data-dir are derived for this tree". A connect without it "is refused". `doctor` reports "who owns the CDP port,
+  watcher liveness, and build freshness".
+- **A proof bar.** "Do not submit 'look, it opens' captures". "A video against a stale bundle is not evidence". "Show
+  the trigger and the stable end state in the same recording." "Verify side effects, not just pixels".
+- **A control CLI** grouped by inspection, navigation, interaction, performance (`trace`, `record`, `wait-settle`),
+  streaming (`console`, `network-log`) and health (`doctor`, `cleanup`).
+- **A sweep order.** "For broad regression sweeps, walk `references/features/README.md` top to bottom, then
+  `multi-surface-journeys.md`"
+  ([features README](https://github.com/poteto/verification-skill-example/blob/d5abe70d0d8c671672b6cef4069363f26c488feb/.cursor/skills/verify-atlas/references/features/README.md)).
 
 ### 1.5 how ([poteto/how](https://github.com/poteto/how))
 
-A single Cursor skill: `/how` explains a subsystem (Overview, Key Concepts, How It Works, Where Things Live, Gotchas).
-Complex questions fan out to 2–4 explorer subagents and a synthesis agent, and an optional critique mode uses critics
-on several models ([README](https://github.com/poteto/how/blob/b1ef42969ea7a2bb50aa26c2480274828a0385e7/README.md)).
-One commit, 2026-04-14. A newer copy ships inside pstack.
+A single skill
+([`SKILL.md`](https://github.com/poteto/how/blob/b1ef42969ea7a2bb50aa26c2480274828a0385e7/skills/how/SKILL.md)).
+"Explain" splits a complex question into 2–4 read-only explorer subagents, and an explainer reconciles their findings.
+"Critique" adds critics on several models, scored against a rubric of abstraction fit, data model, boundary
+discipline and more
+([`critique-rubric.md`](https://github.com/poteto/how/blob/b1ef42969ea7a2bb50aa26c2480274828a0385e7/skills/how/references/critique-rubric.md)).
+The skill says "Don't ask — explore and let the user redirect if you're off". One commit, 2026-04-14. A newer copy
+ships inside pstack.
 
-### 1.6 verification-skill-example ([poteto/verification-skill-example](https://github.com/poteto/verification-skill-example))
+### 1.6 Playwright ([microsoft/playwright](https://github.com/microsoft/playwright))
 
-A "heavily fictionalized" sample (its README calls itself a "Private reference", though the repo is public). It holds
-`.cursor/skills/verify-atlas/SKILL.md` and about 30 feature files under `references/features/`. Each file answers
-"what exists, how a user reaches it, how to drive it with the harness, what usually lies". `README.md` is a top-to-bottom
-sweep order. "Driver scripts are intentionally omitted"
-([README](https://github.com/poteto/verification-skill-example/blob/d5abe70d0d8c671672b6cef4069363f26c488feb/README.md)).
-It is the shape, not a tool.
+What matters for agent verification, from its docs at the commit above:
 
-### 1.7 Playwright ([microsoft/playwright](https://github.com/microsoft/playwright))
+- **`playwright-cli`**, "a command-line interface for browser automation designed for coding agents", bundled since
+  1.59 as `npx playwright cli`
+  ([getting-started-cli.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/getting-started-cli.md)).
+  - Commands act on element refs from ARIA snapshots (`snapshot`, `click e15`), or on `getByRole(…)` locators.
+  - `video-start`, `video-chapter <title>`, `video-show-actions`, `video-stop`, `tracing-start` and `tracing-stop`.
+  - Named sessions (`-s=name`) for several browsers at once.
+  - `playwright-cli install --skills=claude` writes skills into `.claude/skills`.
+  - It is preferred over the MCP server for coding agents because it avoids "loading large tool schemas and verbose
+    accessibility trees into the model context".
+- **Video** per test with `video: 'on' | 'retain-on-failure' | 'on-first-retry'`
+  ([videos.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/videos.md)).
+- **Traces** opened with `npx playwright show-trace trace.zip`. The hosted viewer "loads the trace entirely in your
+  browser and does not transmit any data externally"
+  ([trace-viewer.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/trace-viewer.md)).
+- **ARIA snapshot assertions** (`toMatchAriaSnapshot`), a text form of what a screen shows
+  ([aria-snapshots.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/aria-snapshots.md)).
+- **Test agents** "planner, generator and healer", installed with `npx playwright init-agents --loop=claude`. The planner
+  writes a Markdown test plan, the generator turns it into tests, the healer "automatically repairs failing tests"
+  ([test-agents-js.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/test-agents-js.md)).
+- On hefesto, nixpkgs has `playwright-driver` and `playwright-test` at 1.59.1 and `playwright-mcp` at 0.0.69 (`nix eval
+  nixpkgs#playwright-driver.version`), behind upstream's 1.66.1.
 
-Browser automation and testing for Chromium, Firefox and WebKit. Playwright Test records video per test with the
-`video` option (`on`, `retain-on-failure`, `on-first-retry`)
-([docs/src/videos.md](https://github.com/microsoft/playwright/blob/0b42939eb4c6c2a6920eebefa130c29e52f411a2/docs/src/videos.md)).
-In the setup, Playwright is the driver a verification skill uses to click through the app and record proof.
+### 1.7 Bombadil ([antithesishq/bombadil](https://github.com/antithesishq/bombadil))
 
-### 1.8 Bombadil ([antithesishq/bombadil](https://github.com/antithesishq/bombadil))
+Property-based testing "for user interfaces", MIT, v0.9.0 (2026-12-17)
+([manual intro](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/01-introduction.md)):
 
-Property-based testing "for web and terminal UIs", MIT, v0.9.0 (2026-12-17)
-([manual intro](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/01-introduction.md)).
-
-- You write a TypeScript spec of properties and action generators, or use its defaults.
-- It drives anything that uses the DOM (over CDP; WebDriver BiDi is experimental), or any program on a terminal. It
-  checks every property at each state.
-- Traces can be inspected, replayed with `--reproduce` and shrunk. Shrinking is "experimental"
+- **Two drivers.** Anything "that uses the DOM", over CDP (WebDriver BiDi for Firefox and Ladybird is experimental),
+  or "any program that reads from stdin and writes to a terminal, whether it's a traditional CLI, an interactive
+  REPL, or a full TUI".
+- **Zero-config defaults.** Without a spec it uses its defaults
+  ([spec language](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/03-specification-language.md)).
+  - Browser: "uncaught exceptions, unhandled promise rejections, error logs, HTTP 4xx and 5xx responses, and more".
+  - Terminal: exit code 0 and no malformed UTF-8.
+  - Extras such as `noResourceLeak` on heap, DOM nodes or event listeners.
+- **Specs** are TypeScript properties built with temporal operators (`always`, `eventually`, `next`) and action
+  generators.
+- **Exit codes**: 0 finished (time limit included), 1 error, 2 "Property violation(s) detected"
+  ([CLI reference](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/partials/cli-reference.md)).
+- **Traces** can be inspected, replayed with `--reproduce`, and shrunk. Shrinking is "experimental" and starts by
+  calibrating "the flakiness of reproducing the violation"
   ([workflows](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/04-workflows.md)).
-- Install: a Nix flake (`nix run github:antithesishq/bombadil/v<version>`), npm, Docker, or a GitHub Action.
+- **Agent skills ship in the CLI** (`bombadil skill show fuzzing`, `investigating-failures`, `writing-specifications`).
+  - "Prefer `fuzz` to find bugs", bounded by `--time-limit-fuzz` and `--time-limit-run`.
+  - "Use a local or disposable environment. Random actions can submit forms, delete records, and make network
+    requests". "Traces and screenshots can contain secrets"
+    ([`fuzzing.md`](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/lib/bombadil-cli/src/skills/fuzzing.md)).
+- **Install** through a Nix flake (`nix run github:antithesishq/bombadil/v<version>`), npm, Docker or a GitHub Action
+  ([getting started](https://github.com/antithesishq/bombadil/blob/7e3056c32f31b85a186230ad52d779778df79b29/docs/manual/src/02-getting-started.md)).
 
-### 1.9 brainmaxxing ([poteto/brainmaxxing](https://github.com/poteto/brainmaxxing))
+### 1.8 noodle and brainmaxxing
 
-"Stupid simple persistent memory for Claude Code"
-([README](https://github.com/poteto/brainmaxxing/blob/ec4d8e43dee639d6f5d94aed3ca16af7b298ecfc/README.md)).
-
-- A `brain/` Markdown vault (Obsidian-compatible) that a SessionStart hook injects. It starts with 16 principles.
-- `/reflect` writes lessons to the vault, `/meditate` prunes it and updates skills, and `/ruminate` mines past
-  conversations ("Corrections you gave, preferences you repeated").
-- It also has `/plan` and `/review`.
-- Last commit 2026-02-27. noodle documents it as its optional "self-learning" add-on.
+- **noodle** ([poteto/noodle](https://github.com/poteto/noodle)) is a Go orchestrator.
+  - Skills carry a prose `schedule:`. A scheduler agent reads a JSON snapshot and writes orders.
+  - Each stage runs in a worktree, locally or on Sprites VMs, and merges through a serialised queue
+    ([scheduling](https://github.com/poteto/noodle/blob/82d2921c52370f23f29086de81ccfb600939c037/docs/concepts/scheduling.md)).
+  - Modes `auto`, `supervised` (a human merges) and `manual` are "a trust dial"
+    ([modes](https://github.com/poteto/noodle/blob/82d2921c52370f23f29086de81ccfb600939c037/docs/concepts/modes.md)).
+  - Last commit 2026-03-19, with examples on `claude-opus-4-6` and `gpt-5.4`.
+- **brainmaxxing** ([poteto/brainmaxxing](https://github.com/poteto/brainmaxxing)) is a Markdown vault that a
+  SessionStart hook injects.
+  - `/reflect` writes lessons, `/meditate` prunes them, and `/ruminate` mines past conversations for "Corrections you
+    gave, preferences you repeated"
+    ([README](https://github.com/poteto/brainmaxxing/blob/ec4d8e43dee639d6f5d94aed3ca16af7b298ecfc/README.md)).
+  - Last commit 2026-02-27.
 
 ## 2. Comparison with eff3ct's factory
 
 "Ours" names the file that holds the behaviour. Paths are relative to `~/git/eff3ct0/` unless they say otherwise.
+Section 3 turns the gaps into capabilities.
 
-| poteto's idea or tool                                                                                             | What we already have                                                                                                                                                                                                                                                                                                                                                     | Gap                                                                                                                                                                                                                             |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A coordinator that writes no code ("Matcha" per the tweet; Cursor Project coordinator in pstack ch. 7)            | karakuri's `orchestrator` role: "You work no ticket yourself" (`karakuri/share/templates/orchestrator.md`)                                                                                                                                                                                                                                                               | None                                                                                                                                                                                                                            |
-| One agent per job                                                                                                 | `hitl`, `researcher`, `implementer`, `critic-codex`/`critic-claude`, `orchestrator`, `resources` (`karakuri/share/templates/`); role table in `karakuri/GLOSSARY.md`                                                                                                                                                                                                     | No intake role (user reports, errors → tickets) and no cleanup role                                                                                                                                                             |
-| noodle's loop: scheduler agent, worktree per task, serialised merge queue, `auto` mode                            | `karakuri fanout` over a GitHub map's frontier, claims, refill (`karakuri/libexec/fanout.sh`); `grove wt new agent/<topic>` (`grove/README.md`); "p3rkins decides on PRs and merges" (`~/git/CLAUDE.md`)                                                                                                                                                                 | None worth taking. Ours is deterministic (labels, frontier), where noodle's scheduler is an LLM reading prose. We are deliberately `supervised`                                                                                 |
-| Concurrency caps (noodle `max_concurrency`)                                                                       | `karakuri slot`, `--max-working`/`--max-agents`, the `resources` agent watching memory pressure, `app.slice` and nix-daemon bounds (`nixos-config/sandbox/hefesto/karakuri.nix`)                                                                                                                                                                                         | Ours is stronger                                                                                                                                                                                                                |
-| Context-window handoff, pause and pickup (pstack `pause-safely`, `session-pickup`)                                | `karakuri handoff`, `karakuri resume` after reboots, the "Resume test" task document (`nixos-config/sandbox/hefesto/agent-critic.nix`)                                                                                                                                                                                                                                   | Ours is stronger                                                                                                                                                                                                                |
-| Rules reaching every spawned agent (`worker.md` on line 1 of every kickoff)                                       | `~/git/AGENTS.md`/`CLAUDE.md` loaded by every agent; role templates; the "Verbatim" rule                                                                                                                                                                                                                                                                                 | None                                                                                                                                                                                                                            |
-| Playbooks per task type (bug fix "repro first", perf with `/benchmark-checklist`, refactor "pin behaviour first") | wayfinder ticket types; `mattpocock-skills:tdd`, `:diagnosing-bugs`, `:prototype`                                                                                                                                                                                                                                                                                        | Small: no perf playbook with a number-vetting checklist                                                                                                                                                                         |
-| Correction → deterministic check (talk 3:00; `/correct`; `principle-encode-lessons-in-structure`)                 | `assay-rule` skill with the same ladder (`assay/skills/assay-rule/SKILL.md`); `assay rule new`; machine guard rules with `deny`/`allow` examples tested by `lib.rulesCheck` (`assay/README.md`; 15 rules in `nixos-config/modules/server/agents.nix` and `nixos-config/home/git-workspace.nix`); the instruction "Turn every correction into a rule" (`~/git/CLAUDE.md`) | Covered, and ahead on machine-level guards. Missing: **mining history** for repeated corrections that never became rules (`/correct`, `/ruminate`)                                                                              |
-| Delete old examples when adding a rule (talk 15:00)                                                               | assay-rule "Existing occurrences are cleaned in the same commit as the rule"                                                                                                                                                                                                                                                                                             | None                                                                                                                                                                                                                            |
-| Architecture constraints (Dune's directory bans)                                                                  | ladder step 4, boundary tools such as import-linter (`assay/skills/assay-rule/SKILL.md`)                                                                                                                                                                                                                                                                                 | Mechanism exists; whether it is used is per repo                                                                                                                                                                                |
-| Ban 99% of comments (`/no-comments`, 65,824 → 1,227)                                                              | assay's `suppressions` check only (`assay/README.md`)                                                                                                                                                                                                                                                                                                                    | Deliberate gap: our sandbox pieces _require_ header comments (`reason`, `project`, `added`)                                                                                                                                     |
-| Runtime verification skill plus feature map (`/create-verification-skill`, verification-skill-example)            | Nothing. The critic's "Done" check runs commands (`agent-critic.nix`), but no repo has a driver for its UI. fixco's Next.js frontend has no test script (`fixco/frontend/package.json`)                                                                                                                                                                                  | **Large**, for fixco                                                                                                                                                                                                            |
-| Playwright walk-through with video as review evidence                                                             | Nothing                                                                                                                                                                                                                                                                                                                                                                  | **Large**, for fixco                                                                                                                                                                                                            |
-| Bombadil property-based UI fuzzing                                                                                | `assay-property` for code-level properties (Hypothesis, TLA+, Lean) (`assay/skills/assay-property/SKILL.md`)                                                                                                                                                                                                                                                             | No UI-level properties                                                                                                                                                                                                          |
-| Formal verification (TLA+, Lean; `/create-formal-verification-skill`)                                             | assay's opt-in `tla` and `lean` checks, with vectors, axiom audit and theorem-statement tracking (`assay/README.md`)                                                                                                                                                                                                                                                     | Ours is stronger. Missing `/statechart`-style pictures for humans                                                                                                                                                               |
-| Verifier independent of the author; verdict per patch (Shipping, Autopilot swarm)                                 | One critic on the other vendor (`critic-codex`/`critic-claude`), four checks including Differential, a verdict JSON as a git note under `refs/notes/critic` (`agent-critic.nix`, `karakuri/share/templates/critic-codex.md`)                                                                                                                                             | Two gaps. (a) Verdicts are tied to a commit SHA, not a patch. Rebases, and main's Monday rewrite (`nixos-config/AGENTS.md`, "Main's history"), leave the notes on dead SHAs. (b) No "live lane" that drives the running product |
-| Babysit a PR to green, never merge                                                                                | The `steward` skill in hefesto's Claude Code ("Claude is told never to merge it")                                                                                                                                                                                                                                                                                        | None                                                                                                                                                                                                                            |
-| Overnight unattended runs with a finish condition                                                                 | Efforts run unattended (implementer/researcher tabs), refill, resume at boot (`karakuri/README.md`)                                                                                                                                                                                                                                                                      | None                                                                                                                                                                                                                            |
-| Decision trail plus morning catch-up (`/show-me-your-work`, `/ketchup`)                                           | Task document, tracker comments, orchestrator reports on the effort (`orchestrator.md`)                                                                                                                                                                                                                                                                                  | Small                                                                                                                                                                                                                           |
-| Auto-merge ("land the stack even if ci flakes"; release fuzz → auto-merged fixes, talk 16:01)                     | Bot merges only where a check gates it: `flake.lock: update` (merged only when hefesto builds), karakuri's nightly `herdr-core` bump (after `nix flake check`), fixco's `deploy-hefesto`. Agents never merge                                                                                                                                                             | Deliberate non-adoption (section 3)                                                                                                                                                                                             |
-| Event-driven intake (benny pack; BettaTech's signals → triage tickets)                                            | None. "A run nobody talks to (`claude -p`, CI, timers) leaves prepared work where it is" (`~/git/CLAUDE.md`)                                                                                                                                                                                                                                                             | Medium: nothing turns errors or CI failures into tickets                                                                                                                                                                        |
-| Memory vault (brainmaxxing)                                                                                       | Claude Code auto-memory (`~/.claude/projects/*/memory/MEMORY.md`), assay rules, GLOSSARY/ADR per repo                                                                                                                                                                                                                                                                    | Do not adopt (section 3)                                                                                                                                                                                                        |
-| Measuring the factory (PRs/month, revert rate)                                                                    | `assay collect` with the hits log into SQLite and Grafana (`assay/README.md`; `nixos-config/checks/options/hefesto/66-assay-metrics.nix`); `assay collect` reading verdicts is open as eff3ct0/assay#37                                                                                                                                                                  | No revert rate, no critic pass/fail rate yet                                                                                                                                                                                    |
-| `/how`, `/why`, `/recall`                                                                                         | Explore subagents, `mattpocock-skills:research`, `GLOSSARY.md` and `docs/adr/`                                                                                                                                                                                                                                                                                           | Small: no "why from PR history" skill                                                                                                                                                                                           |
-| `/make-bot-ui` (Grok Bot webhook buttons)                                                                         | The Herdr app on laptop and phone                                                                                                                                                                                                                                                                                                                                        | Not applicable                                                                                                                                                                                                                  |
+| poteto's idea or tool                                                             | What we already have                                                                                                                                                                                                                                                                                                                       | Gap                                                                                                                                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A coordinator that writes no code                                                 | karakuri's `orchestrator` role: "You work no ticket yourself" (`karakuri/share/templates/orchestrator.md`)                                                                                                                                                                                                                                 | None                                                                                                                                                                        |
+| One agent per job                                                                 | `hitl`, `researcher`, `implementer`, `critic-codex`/`critic-claude`, `orchestrator`, `resources` (`karakuri/share/templates/`)                                                                                                                                                                                                             | No intake role turning signals into tickets                                                                                                                                 |
+| noodle's loop (scheduler agent, worktrees, merge queue, `auto` mode)              | `karakuri fanout` over a GitHub map's frontier (`karakuri/libexec/fanout.sh`); `grove wt new` (`grove/README.md`); "p3rkins decides on PRs and merges" (`~/git/CLAUDE.md`)                                                                                                                                                                 | None worth taking. Ours is deterministic, and deliberately `supervised`                                                                                                     |
+| Concurrency caps                                                                  | `karakuri slot`, `--max-working`, the `resources` agent, `app.slice` and nix-daemon bounds (`nixos-config/sandbox/hefesto/karakuri.nix`)                                                                                                                                                                                                   | Ours is stronger                                                                                                                                                            |
+| Pause, pickup, handoff                                                            | `karakuri handoff`, `karakuri resume` after reboots, the "Resume test" task document (`nixos-config/sandbox/hefesto/agent-critic.nix`)                                                                                                                                                                                                     | Ours is stronger                                                                                                                                                            |
+| Rules reaching every agent (`worker.md`)                                          | `~/git/AGENTS.md` and `CLAUDE.md` for every agent, the role templates, the "Verbatim" rule                                                                                                                                                                                                                                                 | None                                                                                                                                                                        |
+| Correction → deterministic check (`/correct`, talk 3:00)                          | `assay-rule` skill and its ladder (`assay/skills/assay-rule/SKILL.md`), `assay rule new`, guard rules with `deny`/`allow` examples tested by `lib.rulesCheck` (`assay/README.md`; 15 rules in `nixos-config/modules/server/agents.nix` and `nixos-config/home/git-workspace.nix`), "Turn every correction into a rule" (`~/git/CLAUDE.md`) | Covered, and ahead on machine-level guards. Missing: mining history for corrections that never became rules                                                                 |
+| Delete old examples with the rule                                                 | assay-rule: "Existing occurrences are cleaned in the same commit as the rule"                                                                                                                                                                                                                                                              | None                                                                                                                                                                        |
+| Architecture constraints (Dune)                                                   | Ladder step 4, boundary tools such as import-linter                                                                                                                                                                                                                                                                                        | Mechanism exists                                                                                                                                                            |
+| Language checks for every project                                                 | assay's language table: Nix, bash, Python, Scala (`assay/README.md`, "Each language's checks")                                                                                                                                                                                                                                             | **No JavaScript/TypeScript checks**: the `node` template (`nixos-config/templates/node/`) and fixco's frontend get only oxfmt and the built-ins                             |
+| Comment ban                                                                       | assay's `suppressions` check                                                                                                                                                                                                                                                                                                               | Deliberate: sandbox pieces require header comments                                                                                                                          |
+| Runtime verification: control adapter, feature map, proof bar, isolated instances | Nothing. The critic's "Done" check runs commands or reads (`agent-critic.nix`). karakuri's own tests drive real herdr-core terminals in scratch folders (`karakuri/test/fanout.sh`), a terminal driver we already own                                                                                                                      | **Large, in every repo with a surface**: no contract, no driver, no map, no evidence convention                                                                             |
+| Video, trace and ARIA evidence (Playwright)                                       | Nothing                                                                                                                                                                                                                                                                                                                                    | Large for web projects                                                                                                                                                      |
+| Property-based UI and CLI exploration (Bombadil)                                  | `assay-property` for code-level properties (`assay/skills/assay-property/SKILL.md`)                                                                                                                                                                                                                                                        | No surface-level properties                                                                                                                                                 |
+| Formal verification, with coverage records that show drift                        | assay's `tla` and `lean` checks. Lean has `-- assay: abstracts <path>` / `proved in` links checked both ways, vectors, an axiom audit, and theorem-statement changes in the header (`assay/README.md`)                                                                                                                                     | Ours is stronger for Lean. TLA+ models have no `abstracts` links. No statechart pictures                                                                                    |
+| Independent verifier, verdict per patch, live lane (Shipping, Autopilot)          | One critic on the other vendor with Done, Resume, Verbatim, Differential, and a verdict JSON as a git note under `refs/notes/critic` (`agent-critic.nix`, `karakuri/share/templates/critic-codex.md`); `assay collect` reading verdicts is open as eff3ct0/assay#37                                                                        | (a) Verdicts hang on a commit SHA, which rebases and main's Monday rewrite (`nixos-config/AGENTS.md`, "Main's history") orphan. (b) No live lane. (c) No evidence artifacts |
+| Bug fix "repro first", failing repro before the fix in history                    | `mattpocock-skills:tdd`, `:diagnosing-bugs`; `implementer` says to finish as "Finishing a change" says (`karakuri/share/templates/implementer.md`)                                                                                                                                                                                         | The implementer has no repro-on-the-surface or evidence step                                                                                                                |
+| Babysit a PR to green, never merge                                                | The `steward` skill in hefesto's Claude Code ("Claude is told never to merge it")                                                                                                                                                                                                                                                          | None                                                                                                                                                                        |
+| Decision trail, morning catch-up                                                  | Task document, tracker comments, orchestrator reports (`orchestrator.md`)                                                                                                                                                                                                                                                                  | Small                                                                                                                                                                       |
+| Auto-merge overnight, release fuzz → auto-merged fixes                            | Bot merges only behind a gate: `flake.lock: update` (when hefesto builds), karakuri's `herdr-core` bump (after `nix flake check`), fixco's `deploy-hefesto`. Agents never merge                                                                                                                                                            | Deliberate non-adoption (section 3)                                                                                                                                         |
+| Outer loop: signals → tickets (talk 16:06, benny, BettaTech)                      | None. "A run nobody talks to (`claude -p`, CI, timers) leaves prepared work where it is" (`~/git/CLAUDE.md`)                                                                                                                                                                                                                               | Medium                                                                                                                                                                      |
+| Memory vault (brainmaxxing)                                                       | Claude Code auto-memory, assay rules, GLOSSARY/ADR per repo                                                                                                                                                                                                                                                                                | Do not adopt                                                                                                                                                                |
+| Measuring the factory                                                             | `assay collect`, the hits log, Grafana (`assay/README.md`; `nixos-config/checks/options/hefesto/66-assay-metrics.nix`)                                                                                                                                                                                                                     | No revert rate, no critic outcomes                                                                                                                                          |
+| New projects inherit the factory                                                  | `grove new -t <template>` from `nixos-config/templates/` (base, bash, nix, node, python, rust, scala). Every `devenv.yaml` imports `assay/devenv`, and the shared files stay identical (`nixos-config/checks/templates.nix`). `assay preset` writes each language's configuration                                                          | The channel exists. It carries no verification capability yet                                                                                                               |
+| `/make-bot-ui`                                                                    | The Herdr app on laptop and phone                                                                                                                                                                                                                                                                                                          | Not applicable                                                                                                                                                              |
 
-## 3. Recommendations, ranked by value for us
+## 3. Recommendations, generalised into our mechanisms
 
-Effort is agent working time: S is under a day, M is 1–3 days, L is more. Each recommendation would be its own
-wayfinder ticket or issue. None is started by this document.
+**How a new project gets a capability.** We already have a channel, and every recommendation below rides on it. Option
+defaults in assay's devenv module (`assay/devenv/module.nix`) reach every repo that imports `assay/devenv`, which every
+template does. A check that `requires` a file or option is skipped until the repo opts in, as `tla` and `lean` are
+today. `assay preset` writes configuration the first time and merges later versions. The templates'
+shared `AGENTS.md` (`nixos-config/templates/base/AGENTS.md`) tells every agent how to run and test. Skills ship from
+assay (`assay/skills/`). Role behaviour ships from karakuri's templates (`karakuri/share/templates/`). Agent policy
+ships from nixos-config (`sandbox/hefesto/agent-critic.nix`, `modules/server/agents.nix`).
 
-### 1. A verification skill and feature map for fixco, driven by Playwright
+So "packaged" below means: the mechanism, its default, and the line a new project needs, if any. Effort is agent
+working time: S is under a day, M is 1–3 days, L is more. Each recommendation is its own ticket.
 
-- **What.** Follow `/create-verification-skill`'s shape, without installing pstack. The skill goes in
-  `fixco/.claude/skills/verify-fixco/`. It has Launch (the stack in rootless Docker on loopback, seeded from a
-  throwaway database), Doctor, Drive (Playwright, video on), Evidence (screenshots and video kept outside the
-  worktree's cleanup), Cleanup, and `features/` for the Spanish user flows (facturas, gastos, nóminas, modelos 303 and
-  130).
-- **Why first.** fixco is our only user-facing app. Its frontend has no tests. Its releases reach hefesto through
-  `deploy-hefesto` with no human step. The talk's own claim is that review moves from reading code to checking
-  artifacts only once agents can drive the product.
-- **Effort.** M (skill, five features, the end-to-end self-proof). Then S per feature.
+### 1. A verification contract in assay: drive the real surface, keep a feature map
+
+The core of poteto's verification layer, generalised from pstack's verify skill, benny's control adapter and
+verify-atlas, as an assay capability rather than one project's skill.
+
+- **The option.** `assay.verify` in the devenv module:
+  - `surface`: `browser`, `terminal` or `http`.
+  - `up`, `doctor` and `down`: shell commands, as `assay.checks.<name>.exec` is today.
+  - `url` for a browser or an HTTP service, or `command` for a terminal program.
+  - `features`: the map's folder, `verify/features/` by default.
+
+  Unset, nothing runs. This is the control-adapter contract cut to what a script can check: bring up, doctor, cleanup,
+  with drive, inspect, screenshot and recording given by the driver.
+
+- **The drivers come with the surface**, from the repo's nixpkgs, as assay brings each language's tools today:
+  - `browser`: Playwright's `playwright-cli` (bundled since 1.59; nixpkgs has 1.59.1) with its browsers from
+    `playwright-driver.browsers`.
+  - `terminal`: herdr-core's `hc run`/`hc read`, which karakuri's tests already drive in scratch folders, or a PTY.
+  - `http`: curl.
+- **The map** keeps pstack's contract. A `README.md` holds preconditions, driving conventions and proof rules. Each
+  feature file has the four H2s: `Sub-features`, `How to get to it (user POV)`, `Driving it with <driver>`,
+  `Gotchas`. A front-matter line `covers: <globs>` records the code each feature exercises, as Lean's `abstracts`
+  lines do.
+- **The checks.**
+  - `verify-map` (fast, on once the folder exists): the README indexes exactly the files present, each file has the
+    four H2s in order, and every `covers` glob matches files git sees. This is pstack's "index hygiene", made
+    deterministic.
+  - In the header of `assay check` and in `assay new-code`'s JSON: the features whose `covers` match the change, listed
+    and failing nothing, as theorem-statement changes are today. That list is what the critic and the implementer
+    drive (#2, #5).
+  - `verify-smoke` (full run, on once `up` is set): up, doctor, run every scripted journey, down. Then check that the
+    evidence survives the cleanup, the step pstack makes its generator pass. Scripted journeys are Playwright specs or
+    bats files beside a feature. Prose-only recipes stay for agents, following the pyramid's order: deterministic
+    first.
+- **Evidence** goes under `$ASSAY_DIR/verify/<head sha>/<feature>/` (outside the tree, as coverage reports already
+  are): screenshots, an ARIA snapshot, a video with a chapter per step, the trace, and for a terminal the screen text
+  and exit code. The proof bar comes from verify-atlas and pstack: the trigger and the end state in one recording, side
+  effects read back, no internal setters.
+- **The skill.** `assay-verify`, beside `assay-rule` and `assay-property`. It is pstack's create and maintain pair,
+  rewritten in our terms:
+  - interview the repo, not the person;
+  - prove the contract once end to end before handover;
+  - keep the map honest (`clean`, `changed` or `blocked`, and a broken behaviour is reported as a product bug, never
+    hidden by a map edit).
+- **How a new project gets it.**
+  - The `node` template sets `assay.verify.surface = "browser"`. `bash` sets `terminal`. Others leave it unset.
+  - `assay verify init`, or a `verify` preset, writes the README skeleton and one feature file from the template.
+  - The base template's `AGENTS.md` gains a "Verify" line next to "Test".
+  - Existing repos adopt it in a change of their own, as `docs/adoption.md` already says for assay.
+- **First adopters.** fixco (browser; Spanish user flows such as facturas, gastos, nóminas, modelos 303 and 130), then
+  karakuri and grove (terminal: `karakuri fanout --dry-run`, `grove wt ls` against scratch roots).
+- **Effort.** L in total: M for the option, checks and drivers, M for the skill, S per adopter.
 - **Risk.**
-  - On NixOS, use Playwright's browsers from nixpkgs (`playwright-driver.browsers`) through fixco's devenv. Its own
-    browser download may not run. Pin the npm package to the nixpkgs version.
-  - Auth and test users (Supabase) may need secrets, which only p3rkins can give.
-  - Feature maps drift, so give the skill a maintenance pass.
-- **Lands in.** `eff3ct0/fixco` (skill, Playwright dev dependency in its devenv).
+  - Browsers on NixOS: use nixpkgs' browsers and pin the npm package to nixpkgs' version, never Playwright's own
+    download. This needs a prototype.
+  - Fixtures and test accounts may need secrets only p3rkins can give.
+  - Maps drift, which `covers` and the maintain pass address.
+- **Lands in.** `eff3ct0/assay` (option, checks, skill), `eff3ct0/nixos-config` (`templates/`).
 
-### 2. A "Live" check for the critic, with artifacts as evidence
+### 2. The critic gets a "Live" check, with evidence in the verdict
 
-- **What.** Add a fifth critic check. When the repo has a verification skill or a runnable surface, the critic drives
-  the behaviour the diff touches, parent against head. It attaches the evidence (screenshot or video paths, terminal
-  transcripts) to the verdict, and the PR links it.
-- **Why.** p3rkins then reviews a short video and a verdict instead of reading code line by line. This is the tweet's
-  step 4, without its auto-merge. Today "Done" can pass by reading when nothing runs.
-- **Effort.** S for the rule text and templates. M once artifacts are stored and linked (see question 2).
-- **Risk.** Longer critic runs. The 15-minute cap already marks slow checks "unrun". Flaky UI runs could fail good
-  changes, so Bombadil-style calibration (rerun before calling a failure) helps.
-- **Lands in.** `eff3ct0/nixos-config` (`sandbox/hefesto/agent-critic.nix`, the Critic item),
-  `eff3ct0/karakuri` (`share/templates/critic-*.md`), and later a field in assay's verdict schema (eff3ct0/assay#37).
+- **What.** A fifth check in the Critic item.
+  - In a repo with `assay.verify`, the critic brings the surface up at the base and at the head.
+  - It drives the features the change's `covers` list names, following each feature file, and the scripted journeys.
+  - Each check's entry in the verdict carries artifact paths.
+  - Without `assay.verify` it is `not applicable`, so nothing changes for repos that have not adopted it.
+- **Rules carried over.**
+  - "The verdict is not clean without the live lane" and "Inconclusive or wrong-surface is not a pass" (pstack).
+  - "Show the trigger and the stable end state in the same recording" (verify-atlas).
+  - A failure is reproduced twice before it counts (benny: "must appear twice"), so a flaky UI cannot fail a good
+    change.
+- **Why.** p3rkins reviews a short video and a verdict instead of reading every line: the tweet's step 4, without its
+  auto-merge.
+- **Packaged in.**
+  - The Critic item in `nixos-config/sandbox/hefesto/agent-critic.nix`, which every agent on hefesto gets through
+    `~/git/AGENTS.md`.
+  - `karakuri/share/templates/critic-*.md`, which tell the critic how to run it.
+  - An `artifacts` field in assay's verdict schema (eff3ct0/assay#37).
+- **Effort.** S for the text. M with the schema field and artifact storage (see question 2).
+- **Risk.** Longer critic runs. The existing 15-minute cap already marks slow checks "unrun".
 
-### 3. Bind critic verdicts to the patch, not the commit
+### 3. Per-worktree instances from grove
 
-- **What.** Record `git patch-id --stable` of `base..head` in the verdict JSON. Add a small check that says whether a
-  branch's current patch still matches a verdict's. This is pstack's Shipping step 3.
+- **What.** `grove wt env`, or variables grove writes into each worktree, give a stable identity per worktree: a
+  name, a port base, and a scratch data folder derived from the worktree path. `assay.verify.up` uses them, for example
+  `docker compose -p "$GROVE_WT_ID"` on `127.0.0.1:$GROVE_PORT`. `doctor` refuses an instance that this worktree did
+  not start.
+- **Why.** verify-atlas derives "the port and user-data-dir … for this tree" and refuses to drive another instance.
+  We run several implementers at once, each in its own worktree. Without this they fight over ports and data, or
+  drive each other's apps.
+- **Packaged in.** `eff3ct0/grove` (command and variables, documented in its README and in the generated
+  `~/git/AGENTS.md`). Every project gets it, because every worktree comes from grove.
+- **Effort.** S–M.
+- **Risk.** Low. Ports stay on loopback, as the machine policy requires.
+
+### 4. Bind critic verdicts to the patch, not the commit
+
+- **What.** Each verdict JSON records `git patch-id --stable` of `base..head`. `assay verdict check <branch>` says
+  whether the branch's current patch still matches a verdict's. Shipping step 3 uses the same idea.
 - **Why.** Our notes under `refs/notes/critic` hang on commit SHAs. Two things orphan them: a `git pull --rebase` onto
-  rewritten main, and every Monday's `compact-lock-updates` rewrite. "Was this exact change reviewed?" then has no
-  answer. Cheap, and it makes the verdict trail trustworthy for #6.
+  rewritten main, and every Monday's `compact-lock-updates`. "Was this exact change reviewed?" then has no answer. #6
+  and #9 need that answer.
+- **Packaged in.** `eff3ct0/assay` (schema with #37, subcommand), the Critic item, the critic templates. Every repo gets
+  it with the critic.
 - **Effort.** S.
-- **Risk.** Low. Patch-id ignores whitespace and line numbers, which is the point.
-- **Lands in.** `eff3ct0/assay` (verdict schema, with #37), `eff3ct0/nixos-config` (Critic item), `eff3ct0/karakuri`
-  (critic templates).
+- **Risk.** Low.
 
-### 4. Mine corrections that never became rules
+### 5. The implementer works from evidence: repro first, proof in the PR
 
-- **What.** A periodic, read-only job that mines `/correct` and `/ruminate` sources without the prose vault. It reads
-  the account's Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), PR review comments and reverts, and
-  clusters repeated corrections. A class counts at two occurrences, as `/correct` counts it. It checks each class
-  against the guard rule list and the repos' assay rules, and files one issue per class that has no enforcing rule,
-  quoting the corrections verbatim.
+- **What.** Steps in karakuri's `implementer` role, generic over any repo:
+  - For a bug: reproduce it on the surface (`assay.verify` when the repo has it, otherwise the command a user runs)
+    before changing code.
+  - Land the failing repro, as a test or a scripted journey, before the fix in history.
+  - Put the evidence paths in the PR's verification section.
+  - "Inconclusive" is reported as inconclusive, never as a pass.
+    These come from pstack's Bug fix and Feature playbooks.
+- **Packaged in.** `karakuri/share/templates/implementer.md`, and the same steps for people's own sessions as a
+  line in "Finishing a change" (`agent-critic.nix`).
+- **Effort.** S.
+- **Risk.** Slower tickets where nothing can be driven. The step falls back to "the command a user runs".
+
+### 6. JavaScript/TypeScript checks in assay
+
+- **What.** Language checks for `languages.javascript` and `languages.typescript`, built like the others:
+  - fast: a linter;
+  - full: `tsc --noEmit`, the test runner with coverage of new code (`assay.coverage`), and an `osv-scanner` on the
+    lockfile;
+  - a preset with their configuration;
+  - Playwright specs as the repo's UI test check.
+- **Why.** The `node` template exists, and fixco's frontend is Next.js, but assay checks none of their code. Without
+  this, #1's scripted journeys and the critic's Differential check have nothing to stand on in web projects.
+- **Packaged in.** `eff3ct0/assay` (language checks, preset). The `node` template gets them by enabling the language,
+  as it already does.
+- **Effort.** M.
+- **Risk.** The usual toolchain churn of the JS ecosystem. Pin through nixpkgs.
+
+### 7. An opt-in `bombadil` check, and fuzz campaigns as slot jobs
+
+- **What.** An opt-in assay check, like `tla`, that brings Bombadil from its flake:
+  - It runs `bombadil <surface> test` against the `assay.verify` instance with the defaults, plus
+    `verify/bombadil/spec.ts` when present, bounded by a time limit.
+  - Exit 2 fails the check, and the trace path goes in the log.
+  - Longer `bombadil … fuzz` campaigns are not a check. They run on demand in a `karakuri slot`, and each shrunk trace
+    becomes an issue with its `--reproduce` command, for an effort to work and p3rkins to merge.
+- **Why.** Zero-config properties (no uncaught exceptions, no 5xx, exit 0, no resource leaks) find the paths nobody
+  scripted. The talk reports UI bugs caught this way, at low cost once #1 can bring a surface up.
+- **Packaged in.** `eff3ct0/assay` (`assay.checks.bombadil.enable = true`, the drivers from #1). Any project with
+  `assay.verify` turns it on with one line.
+- **Effort.** S–M on top of #1.
+- **Risk.** v0.9.0, and shrinking is experimental. False positives from third-party scripts. Never point it at a live
+  instance or real data: its own skill warns that "random actions can submit forms, delete records".
+
+### 8. Mine corrections that never became rules
+
+- **What.** A read-only job that reads the account's Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), PR
+  review comments and reverts, and clusters repeated corrections. A class counts at two occurrences, as `/correct`
+  counts it. It compares each class with the guard rule list and the repos' assay rules, and files one issue per
+  class that has no enforcing rule, quoting the corrections verbatim.
 - **Why.** "Turn every correction into a rule" depends on the agent noticing in the moment. This catches the misses,
   and it feeds assay's existing ladder.
+- **Packaged in.** `eff3ct0/assay`, beside `assay collect` (same machine-level module, a user timer). It files issues
+  only and spreads nothing, as the rule for unattended runs requires. It covers every repo under `collect.root`.
 - **Effort.** M.
-- **Risk.** Noise. Privacy: transcripts stay local and only issue text leaves the machine, so p3rkins should approve
-  what is quoted. Run in a slot.
-- **Lands in.** `eff3ct0/assay` (beside the collector, or as a skill), with a user timer in `eff3ct0/nixos-config`'s
-  sandbox. It files issues only and spreads nothing, as the rule for unattended runs requires.
+- **Risk.** Noise, and privacy: transcripts stay local, and only quoted text leaves the machine (question 4).
 
-### 5. Bombadil fuzzing of fixco, after #1
+### 9. Measure the factory
 
-- **What.** `bombadil browser test` against a local fixco seeded from a copy of the data, with the default properties
-  (no uncaught exceptions, console errors or failed requests) and a few domain properties. Example: a quarter's
-  "to set aside" figure is never negative, and matches the backend's Modelo 303 and 130 results.
-- **Process.** Run it on demand or before a release, in a `karakuri slot`. Each shrunk trace becomes an issue with its
-  `--reproduce` command, for an effort to work. Fixes go through the normal critic, and p3rkins merges.
-- **Why.** It finds the paths nobody scripted, the talk's 11:30 claim, at low cost once #1 has a launchable instance.
-- **Effort.** S–M on top of #1.
-- **Risk.** v0.9.0, and shrinking is experimental. False positives from third-party scripts. Never point it at the
-  live instance.
-- **Lands in.** `eff3ct0/fixco`.
-
-### 6. Measure the factory: revert rate and critic outcomes
-
-- **What.** Extend `assay collect` (eff3ct0/assay#37) to record reverts per landed change and critic verdicts per
-  check, and show them on the existing Grafana dashboard.
-- **Why.** poteto's case rests on numbers ("revert rate … about half a percent"). We cannot say whether our critic
-  catches anything, or which check fails most. This is pstack's "explain the number" principle.
+- **What.** `assay collect` (eff3ct0/assay#37) records reverts per landed change, critic verdicts per check (with #4's
+  patch binding), and how often the live check ran. The existing Grafana dashboard shows them.
+- **Why.** poteto's case rests on numbers. Even hers undercounts: a fix in a later PR escapes the revert rate, as the
+  event's summary notes. We cannot yet say whether our critic catches anything, or which check fails most.
+- **Packaged in.** `eff3ct0/assay`. Every collected repo gets it.
 - **Effort.** M.
-- **Risk.** Low. Small numbers on a one-person team, so read trends, not rates.
-- **Lands in.** `eff3ct0/assay`.
+- **Risk.** Small numbers on a one-person team: read trends, not rates.
 
-### 7. Smaller borrowings (each S, take them when they come up)
+### 10. An intake step for the outer loop
 
-- **A perf playbook with `/benchmark-checklist`'s seven questions**, as a skill or a section of an existing one.
-  Example: "What limits the number, and why isn't it double?". It lands where perf work happens.
-- **`/statechart`-style Mermaid from a repo's TLA+ model**, for when a model exists and a human must review the
-  behaviour. It lands in `eff3ct0/assay`, as a section of `assay-property`.
-- **A decision trail for long unattended tickets** (`decisions.tsv` rows: time, decision, reason, evidence, result).
-  It could go on the ticket rather than a file. It lands in the `implementer` template.
+- **What.** A karakuri role or command that turns signals into tickets on a map, labelled for p3rkins to accept before
+  anything spreads. Signals: a failed `check` on a default branch, a failed nightly apply, an app's error tracker,
+  Bombadil findings from #7. This is BettaTech's "human accepts" gate and benny's "every stage can stop the line": a
+  triage that can answer "expected behaviour", "duplicate" or "not reproduced", and attaches evidence.
+- **Packaged in.** `eff3ct0/karakuri` (role template or `karakuri intake`). Signal sources are per machine, in
+  nixos-config.
+- **Effort.** M–L.
+- **Risk.** Ticket noise. It must dedupe and prefer no ticket over a guessed one, as benny's triage says.
+
+### 11. Smaller borrowings (each S)
+
+- `/benchmark-checklist`'s seven questions as an assay skill, for any repo that reports a performance number.
+- `abstracts` links for TLA+ models, as Lean has, plus a statechart picture of a model for a human reviewer. Both go in
+  assay.
+- A decision trail for long unattended tickets, as rows on the ticket rather than a file, in the `implementer` template.
+- `playwright-cli install --skills=claude` output, vendored once after review into assay's `assay-verify` skill rather
+  than installed per repo.
 
 ### What we should NOT adopt
 
-- **Overnight auto-merge** ("land the stack even if ci flakes. i want everything merged by morning"; fuzz → fix →
-  auto-merge at release).
+- **Overnight auto-merge** ("land the stack even if ci flakes. i want everything merged by morning"; release fuzz →
+  fix → auto-merge).
   - `nixos-config`'s `main` is applied to hefesto every night at 04:00 with nobody reviewing. An agent merge there
     changes the server unseen.
   - Our rule is "p3rkins decides on PRs and merges".
-  - poteto earns auto-merge with 167 encoded corrections, daily releases and a team of 227. Even then, her own Shipping
-    playbook never merges on CI alone: it needs an independent `PASS` per patch.
-  - The safe subset is what we already do: bot merges gated by a check (`flake.lock: update`, the herdr-core bump,
-    fixco's deploy digest). Autopilot-_stack_ ("without the merge") is the model that fits us.
+  - poteto earns auto-merge with 167 encoded corrections, daily releases and a team of 227. Even then, her own
+    Shipping playbook never merges on CI alone, and Babysit gives a flake one rerun, not a pass.
+  - Autopilot-_stack_ ("without the merge") is the model that fits us. The safe subset is what we already do: bot
+    merges behind a gate.
 - **noodle as our orchestrator.**
   - It duplicates karakuri.
   - It has been dormant since 2026-03-19.
-  - Its scheduler is an LLM that reads prose `schedule:` fields. Ours is deterministic: map, frontier, labels, claims.
+  - Its scheduler is an LLM that reads prose `schedule:` fields. Ours is deterministic.
   - Its `auto` mode merges into main.
 - **brainmaxxing's vault.**
   - It is prose, the bottom layer of poteto's own pyramid.
-  - We already turn corrections into enforced rules, and Claude Code already has auto-memory.
-  - A third memory store splits the truth and adds tokens to every session. `/ruminate`'s one good idea is #4.
+  - We already turn corrections into enforced rules, and Claude Code has auto-memory.
+  - A third memory store splits the truth. `/ruminate`'s one good idea is #8.
 - **Installing pstack wholesale.**
   - It is built for Cursor: cloud agents, Projects, Bugbot, automations, `/loop`, `cursor-team-kit`'s `control-ui`.
-    In Claude Code those steps are skipped.
   - Several rules contradict ours:
     - `worker.md`'s "Add no check, gate, sign-off or review round above it" and "Never call a tool that shows a person
-      a question".
-    - `poteto-mode`'s "external actions … proceed without asking".
-    - Its PR body shape.
-    - The Shipping and Autopilot-full merge steps.
+      a question";
+    - `poteto-mode`'s "external actions … proceed without asking";
+    - its PR body shape;
+    - Shipping's and Autopilot-full's merge steps.
   - About 60 skills of prose also cost context.
-  - Read its skills as reference and port single ideas through our own review.
+  - Port single ideas, as section 3 does.
+- **Playwright's healer agent** (it "automatically repairs failing tests"). A test that an agent edits until it passes
+  is the "baseline tampering" that pstack's own Visual parity playbook forbids. A failing journey is a finding. A
+  repair is a change that goes through the critic.
 - **`/make-bot-ui`.** It binds `0.0.0.0`, runs `curl … | sudo sh` and `sudo tailscale up`, and wakes a proprietary
   bot. That breaks our loopback-only, no-sudo and "exposure is p3rkins's decision" rules (`/etc/claude-code/CLAUDE.md`).
-  The Herdr app already covers "wake an agent from the phone".
-- **A blanket comment ban.** Our sandbox pieces require header comments, and many Nix comments carry decisions. A
-  narrower rule, such as flagging comments that justify a workaround, is possible later through assay-rule if
+- **A blanket comment ban.** Our sandbox pieces require header comments. A narrower assay rule is possible later if
   corrections show the need.
-- **`/setup-pstack`-style model routing.** Our roles pin their models in the templates, and the critic's vendor is
-  fixed on purpose. Gemini seats are not available to us.
+- **Per-role model routing (`/setup-pstack`).** Our roles pin their models, and the critic's vendor is fixed on
+  purpose.
+
+### Ranking at a glance
+
+| Rank | Capability                                 | Packaged in                                                 | New projects get it by                                     | Effort |
+| ---- | ------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------- | ------ |
+| 1    | Verification contract and feature map      | assay (option, checks, skill), nixos-config templates       | the template's `assay.verify.surface`, `assay verify init` | L      |
+| 2    | Critic "Live" check with evidence          | `agent-critic.nix`, karakuri critic templates, assay schema | the critic every change already gets                       | S–M    |
+| 3    | Per-worktree instances                     | grove                                                       | every worktree comes from grove                            | S–M    |
+| 4    | Verdicts bound to patches                  | assay schema and subcommand, critic item                    | the critic                                                 | S      |
+| 5    | Implementer repro-first and evidence       | karakuri `implementer`, "Finishing a change"                | every effort's tabs                                        | S      |
+| 6    | JS/TS language checks                      | assay                                                       | the `node` template enables the language                   | M      |
+| 7    | Opt-in `bombadil` check and fuzz slot jobs | assay, karakuri slot                                        | one line once `assay.verify` is set                        | S–M    |
+| 8    | Correction miner                           | assay (beside `assay collect`)                              | every repo under `collect.root`                            | M      |
+| 9    | Factory metrics                            | assay collect, Grafana                                      | every collected repo                                       | M      |
+| 10   | Intake step                                | karakuri                                                    | per machine signals                                        | M–L    |
 
 ## 4. Open questions for p3rkins
 
-1. **fixco verification environment (#1, #5).** May an agent run a local fixco stack in rootless Docker on loopback,
-   seeded from a scrubbed copy of the data? Does it need test users or a Supabase project, and so new secrets?
-2. **Where evidence lives (#2).** Should critic artifacts (screenshots, short videos) be attached to the PR, kept under
-   `$XDG_RUNTIME_DIR`, or stored somewhere durable? What size limit?
-3. **Which gate for a live check (#2).** Should a failed live run block the critic's pass, or be reported only, given
-   UI flakiness?
-4. **Transcript mining (#4).** May a timer read `~/.claude/projects` transcripts and quote your corrections in GitHub
-   issues? Should those issues be private to the repo concerned?
-5. **Intake.** Do you want signals (fixco errors, failed CI on main, the nightly apply's failures) turned into tickets
-   automatically, as BettaTech's video and pstack's benny pack do? If so, which signals? Under the current rule they
-   would be filed, never spread.
-6. **pstack as reference.** Is it fine to read and port ideas only, or do you want the plugin installed, pinned and
-   declared through home-manager, for you to try by hand?
-7. **The two unverified tweet claims** ("Matcha", the three hard conditions) may come from a source not found here,
-   such as a post on X. Want them chased?
+1. **The contract's home (#1).** Should the verification contract live in assay, which every template already
+   imports, or in a new repo? This document assumes assay, as its checks and skills already live there.
+2. **Where evidence lives (#1, #2).** `$ASSAY_DIR` disappears with the worktree, and the critic's folder is removed
+   after the verdict. Should screenshots and short videos go to the PR (GitHub has no API to upload attachments), an
+   orphan `evidence` branch, or a folder on hefesto? What size limit?
+3. **Live-check gate (#2).** Should a live failure that reproduces twice block the critic's pass, or only be
+   reported?
+4. **Transcript mining (#8).** May a timer read `~/.claude/projects` transcripts and quote your corrections in GitHub
+   issues? Should they be issues in the repo concerned, private by default?
+5. **Verification environments (#1, #3, #7).** May agents run each project's stack in rootless Docker on loopback,
+   seeded from a scrubbed copy of the data? fixco may need test users or a Supabase project, so new secrets.
+6. **Intake (#10).** Which signals should become tickets, and in which repo's tracker? Under the current rule they would
+   be filed, never spread.
+7. **Order.** Start with the cheap, independent pieces (#4, #5, #3) while #1 is designed, or design #1 first with fixco
+   as the prototype?
+8. **The two unverified tweet claims** ("Matcha", the five-stage board) may come from a source not found here, such
+   as a post on X. Want them chased?
