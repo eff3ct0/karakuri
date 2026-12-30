@@ -317,9 +317,14 @@ check "its tab stays" test "$(shows tbA)" = "[\"$own\"]"
 
 echo "=== an own tab no tab shows, without bypass, with --name, its Claude started with --model"
 # A process standing for the caller's Claude, as karakuri.claude.proc names it: <boot id>/<pid>/<start time>. Its argv
-# is what handoff reads; it ends its sleep when it is ended, and holds none of bats's descriptors, so that nothing it
-# starts outlives the test.
-SLEEP_PID_FILE="$T/fake-claude-sleep" bash -c 'trap "kill \$! 2>/dev/null; exit" TERM
+# is what handoff reads. It ends its sleep when it is ended, so that nothing it starts outlives the test; and should
+# one outlive it anyway, it holds none of the descriptors it inherits (bats's output, a slot's lock): its stdio is
+# /dev/null and it closes the rest.
+SLEEP_PID_FILE="$T/fake-claude-sleep" bash -c 'for fd in /proc/$$/fd/*; do
+	fd=${fd##*/}
+	[[ $fd -le 2 ]] || eval "exec $fd>&-"
+done
+trap "kill \$! 2>/dev/null; exit" TERM
 sleep 600 &
 echo "$!" >"$SLEEP_PID_FILE"
 wait' claude --model test-model >/dev/null 2>&1 </dev/null &
@@ -332,7 +337,7 @@ wait "$fake_claude" 2>/dev/null || true
 fake_claude=
 echo "$out"
 check "the stand-in for the caller's Claude leaves no sleep behind" \
-	bash -c '! kill -0 "$(cat "$1")" 2>/dev/null' _ "$T/fake-claude-sleep"
+	bash -c 'pid=$(cat "$1") && [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null' _ "$T/fake-claude-sleep"
 new2=$(tab_terminal "fresh start")
 check "a new tab, named as given" test -n "$new2"
 check "last in the caller's space" test "$(tabs_of spA | tail -n 1)" = "$(label "$new2" herdr.tab)=fresh start"
